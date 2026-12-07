@@ -1,0 +1,63 @@
+.appliance-visual {
+  display: block;
+  flex-shrink: 0;
+  width: 90px;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: #fafbfa;
+  background-image: url("/assets/appliances/appliance-atlas.png");
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+}
+.appliance-visual-refrigerator {
+  background-position: 0% 50%;
+}
+.appliance-visual-ac {
+  background-position: 50% 50%;
+}
+.appliance-visual-lighting {
+  background-position: 100% 50%;
+}
+.appliance-visual-generic {
+  display: grid;
+  place-items: center;
+  background-image: none;
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+.bill-appliance-art {
+  width: 88px;
+}
+.patterns-appliance-art {
+  width: 90px;
+}
+.home-dashboard-appliance-art {
+  width: 54px;
+  border-radius: 9px;
+}
+.breaker-appliance-art {
+  width: 105px;
+  margin-bottom: 15px;
+}
+@media (max-width: 640px) {
+  .bill-appliance-art {
+    width: 70px;
+  }
+  .patterns-appliance-art {
+    width: 66px;
+  }
+  .home-dashboard-appliance-art {
+    width: 48px;
+  }
+}
+@media (max-width: 560px) {
+  .patterns-page .patterns-appliance {
+    grid-template-columns: 66px minmax(0, 1fr) auto;
+  }
+}
+@media (max-width: 440px) {
+  .bill-page .bill-appliance-price {
+    margin-left: 83px;
+  }
+}

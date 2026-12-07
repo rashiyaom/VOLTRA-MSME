@@ -1,3 +1,4 @@
+import { ApplianceVisual } from "@/components/ApplianceVisual";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -287,11 +288,7 @@ function DashboardPage() {
                 const tripped = circuit.state === "TRIPPED";
                 return (
                   <div className="home-dashboard-circuit" key={circuit.id}>
-                    <div
-                      className={`home-dashboard-circuit-icon ${hasReading && on ? "on" : ""} ${tripped && hasReading ? "tripped" : ""}`}
-                    >
-                      <Power size={17} />
-                    </div>
+                    <ApplianceVisual name={circuit.name} className="home-dashboard-appliance-art" />
                     <div className="home-dashboard-circuit-label">
                       <strong>{circuit.name}</strong>
                       <span>

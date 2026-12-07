@@ -86,6 +86,22 @@ export class VoltricsSimulator {
     this.clearOverloadSpike();
   }
 
+  private isInExampleSchedule(device: ExampleDevice, minuteOfDay: number): boolean {
+    const appliance = `${device.category} ${device.name}`.toLowerCase();
+    if (/refrigerator|\bfridge\b/.test(appliance)) {
+      // Preserve the seeded compressor duty cycle (for example, 8 hours/day).
+      const compressorMinutesPerHour = Math.min(60, Math.max(0, (device.hours / 24) * 60));
+      return minuteOfDay % 60 < compressorMinutesPerHour;
+    }
+
+    const start = device.startHour * 60;
+    const end = device.endHour * 60;
+    if (start === end) return device.hours >= 24;
+    return start < end
+      ? minuteOfDay >= start && minuteOfDay < end
+      : minuteOfDay >= start || minuteOfDay < end;
+  }
+
   /**
    * Generates a single deterministic snapshot frame
    */
@@ -122,8 +138,13 @@ export class VoltricsSimulator {
       const circuitNoise = Math.sin(t + parseInt(circuit.id.replace(/\D/g, '') || '1') * 7) * circuit.variance;
       const example = this.exampleDevices.find(d => d.id === circuit.id);
       const istMinute = (Math.floor(Date.now() / 60000) + 330) % 1440;
-      const active = !example || (circuit.id === 'c1' ? istMinute % 60 < 20 : circuit.id === 'c2' ? istMinute >= 1320 || istMinute < 240 : istMinute >= 1080);
-      const rawCurrent = active ? (example ? example.watts / voltage_rms : circuit.baseCurrent + circuitNoise) * multiplier : 0;
+      const active = !example || this.isInExampleSchedule(example, istMinute);
+      const isRefrigerator = example && /refrigerator|\bfridge\b/i.test(`${example.category} ${example.name}`);
+      const standbyWatts = isRefrigerator ? (example.standbyWatts ?? 2) : 0;
+      const exampleWatts = example ? (active ? example.watts : standbyWatts) : 0;
+      const rawCurrent = example
+        ? (exampleWatts / voltage_rms) * multiplier
+        : (active ? circuit.baseCurrent + circuitNoise : 0) * multiplier;
       const current = Math.max(0, Math.round(rawCurrent * 1000) / 1000);
 
       return {

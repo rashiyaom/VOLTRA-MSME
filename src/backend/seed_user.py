@@ -30,7 +30,7 @@ def build_workspace(now=None):
         'target': 2500,
         'notes': 'Gujarat: user-provided flat rate ₹9/kWh. Fixed charges, duties, fuel adjustments and taxes are not supplied and are excluded. Example history is simulated, never meter evidence.',
         'devices': [
-            {'id': 'c1', 'name': 'Kitchen refrigerator', 'category': 'refrigerator', 'watts': 150, 'hours': 8, 'essential': True, 'startHour': 0, 'endHour': 0, 'description': '150 W compressor for 20 minutes each hour: 8 compressor-hours and 1.20 kWh/day. Keep powered continuously; runtime is compressor duty, not an off schedule.'},
+            {'id': 'c1', 'name': 'Kitchen refrigerator', 'category': 'refrigerator', 'watts': 150, 'standbyWatts': 2, 'hours': 8, 'essential': True, 'startHour': 0, 'endHour': 0, 'description': '150 W compressor for 20 minutes each hour: 8 compressor-hours and 1.20 kWh/day. The live demo adds an illustrative 2 W electronics standby draw during compressor-off periods (0.032 kWh/day); the bill plan excludes standby. Keep powered continuously; runtime is compressor duty, not an off schedule.'},
             {'id': 'c2', 'name': 'Bedroom air conditioner', 'category': 'air_conditioner', 'watts': 1200, 'hours': 6, 'essential': False, 'startHour': 22, 'endHour': 4, 'description': '1.2 kW effective average draw, 22:00–04:00: 7.20 kWh/day. Actual inverter draw and weather vary.'},
             {'id': 'c3', 'name': 'Living room LED lighting', 'category': 'lighting', 'watts': 60, 'hours': 6, 'essential': False, 'startHour': 18, 'endHour': 0, 'description': 'Six 10 W LEDs, 18:00–00:00: 0.36 kWh/day. Manual estimate in hardware mode; default firmware has only two CT channels.'},
         ],

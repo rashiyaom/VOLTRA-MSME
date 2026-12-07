@@ -402,7 +402,6 @@ function HomePage() {
       <div className="mx-auto mt-6 max-w-6xl px-4 sm:px-6">
         <VoltraInterventionBanner />
       </div>
-      <ProblemStory />
       <div id="guide" className="mx-auto mt-6 max-w-6xl px-4 sm:px-6">
         <VoltraUserGuide compact />
       </div>
@@ -416,147 +415,6 @@ function HomePage() {
     </div>
   );
 }
-
-// ─── Problem Story: The Four Vulnerabilities of Old Breakers ─────────────────
-
-const VOLTRA_PROTECTION_STAGES = [
-  {
-    tag: "THE STATUS QUO",
-    title: "Thermal bi-metal strips react too slowly to electrical arcs.",
-    desc:
-      "Conventional breaker panels rely on thermal-magnetic strips calibrated over 50 years ago. By the time a bi-metal strip heats and bends, micro-arcing has scorched wiring insulation and stressed sensitive electronics.",
-    meta: {
-      label: "LEGACY BREAKER TRIP",
-      value: "800ms - 2,400ms",
-      sub: "Slow Thermal Response",
-    },
-    icon: AlertOctagon,
-    dotColor: "bg-red-500",
-    borderClass: "border-red-500/30 hover:border-red-500/50",
-    gradient: "from-red-500/10 via-red-500/5 to-transparent",
-    valueColor: "text-red-400",
-  },
-  {
-    tag: "THE BLIND SPOT",
-    title: "Zero visibility into live current draw and harmonics.",
-    desc:
-      "Homeowners receive a single aggregate utility bill once a month. No branch circuit breakdown, no voltage drop alerts, and zero early warning before an overloaded circuit trips during peak hours.",
-    meta: {
-      label: "HOME VISIBILITY",
-      value: "0 Real-Time Datapoints",
-      sub: "Complete Diagnostic Blindness",
-    },
-    icon: EyeOff,
-    dotColor: "bg-amber-500",
-    borderClass: "border-amber-500/30 hover:border-amber-500/50",
-    gradient: "from-amber-500/10 via-amber-500/5 to-transparent",
-    valueColor: "text-amber-400",
-  },
-  {
-    tag: "THE VOLTRA BREAKTHROUGH",
-    title: "ESP32-S3 microcontroller with sub-8ms solid-state actuation.",
-    desc:
-      "VOLTRA continuously reads AC line voltage, current RMS, and power factor harmonics at 50Hz. When an anomalous surge is detected, the relay cuts downstream power in less than a single electrical cycle.",
-    meta: {
-      label: "VOLTRA AUTONOMOUS TRIP",
-      value: "< 8.0 Milliseconds",
-      sub: "Sub-Cycle Arc Prevention",
-    },
-    icon: Zap,
-    dotColor: "bg-emerald-400",
-    borderClass: "border-emerald-500/30 hover:border-emerald-500/50",
-    gradient: "from-emerald-500/10 via-emerald-500/5 to-transparent",
-    valueColor: "text-emerald-400",
-  },
-  {
-    tag: "CONTINUOUS UPTIME",
-    title: "Smart load shedding keeps essential appliances energized.",
-    desc:
-      "Rather than knocking out your entire main breaker when power demand surges, VOLTRA's intelligent priority matrix sheds non-critical utility circuits first—keeping essential devices running uninterrupted.",
-    meta: {
-      label: "POWER AVAILABILITY",
-      value: "99.98% Service Uptime",
-      sub: "Selective Load Shedding",
-    },
-    icon: ShieldCheck,
-    dotColor: "bg-cyan-400",
-    borderClass: "border-cyan-500/30 hover:border-cyan-500/50",
-    gradient: "from-cyan-500/10 via-cyan-500/5 to-transparent",
-    valueColor: "text-cyan-400",
-  },
-];
-
-function ProblemStory() {
-  return (
-    <section className="mx-auto mt-20 max-w-6xl px-4 sm:px-6">
-      <div className="mb-8 max-w-3xl">
-        <p className="text-xs uppercase tracking-[0.2em] text-emerald-600 dark:text-[#d2f831] font-mono font-bold">
-          Circuit Protection Evolution
-        </p>
-        <h2 className="mt-2 text-3xl sm:text-4xl md:text-5xl font-semibold tracking-tight text-foreground">
-          Why traditional breakers fail <span className="font-display font-normal italic text-emerald-600 dark:text-[#d2f831]">modern electronics.</span>
-        </h2>
-        <p className="mt-3 text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
-          Comparing 50-year-old bi-metal thermal trips with VOLTRA's sub-8ms solid-state ESP32-S3 protection architecture.
-        </p>
-      </div>
-
-      {/* 2x2 Compact Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-        {VOLTRA_PROTECTION_STAGES.map((stage, idx) => {
-          const Icon = stage.icon;
-          return (
-            <div
-              key={idx}
-              className={`group relative rounded-2xl border ${stage.borderClass} bg-card/90 dark:bg-[#0c0d13]/90 p-5 sm:p-6 shadow-sm hover:shadow-xl transition-all duration-300 hover:scale-[1.01] backdrop-blur-md flex flex-col justify-between overflow-hidden`}
-            >
-              {/* Subtle ambient accent gradient glow */}
-              <div
-                className={`absolute inset-0 bg-gradient-to-br ${stage.gradient} opacity-20 group-hover:opacity-35 transition-opacity pointer-events-none`}
-              />
-
-              <div className="relative z-10">
-                <div className="flex items-center justify-between mb-3.5">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-muted/40 dark:bg-white/[0.04] px-3 py-1 text-[10px] font-mono font-bold tracking-wider text-muted-foreground">
-                    <span className={`size-2 rounded-full ${stage.dotColor} animate-pulse`} />
-                    <span>{stage.tag}</span>
-                  </div>
-                  <div className="size-8 rounded-lg bg-muted/30 dark:bg-white/[0.04] border border-border/40 flex items-center justify-center text-muted-foreground group-hover:text-foreground transition-colors">
-                    <Icon className="size-4" />
-                  </div>
-                </div>
-
-                <h3 className="text-base sm:text-lg font-bold text-foreground leading-snug group-hover:text-emerald-500 dark:group-hover:text-[#d2f831] transition-colors">
-                  {stage.title}
-                </h3>
-                <p className="mt-2.5 text-xs text-muted-foreground leading-relaxed font-sans">
-                  {stage.desc}
-                </p>
-              </div>
-
-              {/* Compact Inset Metric Bar */}
-              <div className="relative z-10 mt-5 rounded-xl border border-border/50 bg-muted/30 dark:bg-black/35 p-3 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    {stage.meta.label}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground/80 mt-0.5">
-                    {stage.meta.sub}
-                  </p>
-                </div>
-                <div className={`text-lg sm:text-xl font-bold font-mono ${stage.valueColor} shrink-0`}>
-                  {stage.meta.value}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-// ─── 3. Hardware Architecture Cards ───────────────────────────────────────────
 
 function PanelArchitecture() {
   return (
@@ -694,59 +552,9 @@ function AutonomousProtectionShowcase() {
           loading="lazy"
           className="h-[500px] w-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
 
-        <div className="absolute bottom-6 left-6 right-6 grid gap-3 sm:grid-cols-3">
-          {/* Card 1: Active Branch Guardian */}
-          <div className="rounded-2xl border border-white/[0.12] bg-[#0c0d10]/85 backdrop-blur-xl p-4 sm:p-5 shadow-2xl flex flex-col justify-between">
-            <div className="flex items-center justify-between text-neutral-400">
-              <span className="text-[10px] uppercase tracking-widest font-mono font-semibold">
-                Protected Service
-              </span>
-              <ShieldCheck className="size-4 text-emerald-400" />
-            </div>
-            <p className="mt-2 text-base sm:text-lg font-bold text-white tracking-tight">
-              Single-Phase 230V AC · 40A
-            </p>
-            <p className="text-[11px] text-neutral-400 font-mono mt-0.5">
-              Continuous 5-Branch Circuit Guardian
-            </p>
-          </div>
 
-          {/* Card 2: Microcontroller State */}
-          <div className="rounded-2xl border border-white/[0.12] bg-[#0c0d10]/85 backdrop-blur-xl p-4 sm:p-5 shadow-2xl flex flex-col justify-between">
-            <div className="flex items-center justify-between text-neutral-400">
-              <span className="text-[10px] uppercase tracking-widest font-mono font-semibold">
-                Hardware Link
-              </span>
-              <Radio className="size-4 text-cyan-400" />
-            </div>
-            <p className="mt-2 text-base sm:text-lg font-bold text-white tracking-tight">
-              ESP32-S3 · Web BLE Online
-            </p>
-            <p className="text-[11px] text-neutral-400 font-mono mt-0.5">
-              Autonomous Offline Relay Execution
-            </p>
-          </div>
-
-          {/* Card 3: Response Metric */}
-          <div className="rounded-2xl border border-purple-500/40 bg-[#160d24]/90 backdrop-blur-xl p-4 sm:p-5 shadow-[0_0_30px_rgba(168,85,247,0.25)] flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase tracking-widest font-mono font-bold text-purple-300">
-                Breaker Actuation
-              </span>
-              <span className="flex items-center gap-1.5 rounded-full border border-purple-500/30 bg-purple-500/20 px-2 py-0.5 text-[9px] font-mono font-bold text-purple-200">
-                <span className="size-1.5 rounded-full bg-purple-400 animate-pulse" /> Armed
-              </span>
-            </div>
-            <p className="mt-2 font-mono text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              &lt; 8.0 ms Trip
-            </p>
-            <p className="text-[11px] text-purple-300 font-mono mt-0.5">
-              IEC 60947 Electrical Safety Compliant
-            </p>
-          </div>
-        </div>
       </div>
     </section>
   );

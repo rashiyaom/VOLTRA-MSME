@@ -5,6 +5,7 @@ export interface ExampleDevice {
   name: string;
   category: string;
   watts: number;
+  standbyWatts?: number;
   hours: number;
   essential: boolean;
   startHour: number;

@@ -23,6 +23,7 @@ interface AdaptiveAnomalyPanelProps {
   selectedCircuitId?: string;
   compact?: boolean;
   labels?: Record<string, string>;
+  activeCircuitIds?: string[];
 }
 
 function duration(seconds: number | null) {
@@ -36,11 +37,10 @@ export function AdaptiveAnomalyPanel({
   selectedCircuitId,
   compact = false,
   labels = {},
+  activeCircuitIds,
 }: AdaptiveAnomalyPanelProps) {
   const model = useAdaptiveAnomaly(source);
-  const circuits = selectedCircuitId
-    ? model.circuits.filter((circuit) => circuit.id === selectedCircuitId)
-    : model.circuits;
+  const circuits = model.circuits.filter(circuit => (!selectedCircuitId || circuit.id === selectedCircuitId) && (!activeCircuitIds || activeCircuitIds.includes(circuit.id)));
   const events = selectedCircuitId
     ? model.events.filter((event) => event.circuitId === selectedCircuitId)
     : model.events;

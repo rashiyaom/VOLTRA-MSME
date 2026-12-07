@@ -1,3 +1,4 @@
+import { ApplianceVisual } from "@/components/ApplianceVisual";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import React from "react";
 import {
@@ -210,6 +211,7 @@ function BreakersPage() {
                       : "border-border bg-card dark:border-white/[0.08] dark:bg-[#0c0d12]/90",
                   )}
                 >
+                  <ApplianceVisual name={circuit.name} className="breaker-appliance-art" />
                   {/* Card Header & Status Pill */}
                   <div>
                     <div className="flex items-start justify-between gap-2">

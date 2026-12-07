@@ -1,3 +1,4 @@
+import { ApplianceVisual } from "@/components/ApplianceVisual";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
@@ -441,9 +442,7 @@ function PatternsWorkspace() {
                     }}
                   >
                     <span className="patterns-appliance-top">
-                      <span className="patterns-appliance-icon">
-                        <appliance.icon size={21} />
-                      </span>
+                      <ApplianceVisual name={appliance.name} className="patterns-appliance-art" />
                       <span className="patterns-appliance-check">
                         {circuitId === appliance.id ? (
                           <Check size={14} />

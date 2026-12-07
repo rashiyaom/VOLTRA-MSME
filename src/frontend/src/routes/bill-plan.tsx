@@ -1,3 +1,4 @@
+import { ApplianceVisual } from "@/components/ApplianceVisual";
 import "@/bill-workspace.css";
 import { readAccountWorkspace } from "@/lib/accountWorkspace";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -1301,7 +1302,7 @@ function LoadRow({
   return (
     <article className={cn("bill-appliance-card", expanded && "expanded")}>
       <div className="bill-appliance-top">
-        <span className="bill-appliance-icon">{categoryIcon(load.category)}</span>
+        <ApplianceVisual name={load.name} category={load.category} className="bill-appliance-art" />
         <div>
           <h3>{load.name}</h3>
           <p>

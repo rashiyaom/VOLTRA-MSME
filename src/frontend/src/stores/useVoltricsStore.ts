@@ -622,10 +622,18 @@ class VoltricsStoreCore {
         // ignore
       }
     }
+    // Publish a configured demo sample immediately so seeded accounts never flash
+    // the disconnected zero snapshot while the first 500 ms timer is pending.
+    const initialDemoReading = voltricsSimulator.generateSnapshot();
+    this.state = {
+      ...this.state,
+      liveReading: initialDemoReading,
+      recentHistory: [initialDemoReading],
+    };
+    this.emit();
     voltricsSimulator.start(500, (snapshot) => {
       this.ingestTelemetry(snapshot);
     });
-    this.emit();
   }
 
   /**
