@@ -2,6 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   Activity,
+  AirVent,
+  Refrigerator,
+  Lightbulb,
+  Plug,
   ArrowDownToLine,
   ArrowRight,
   Check,
@@ -9,7 +13,6 @@ import {
   Clock3,
   Database,
   Fingerprint,
-  Info,
   Leaf,
   Radio,
   Settings2,
@@ -59,11 +62,13 @@ export const Route = createFileRoute("/patterns")({
 });
 const hours = (seconds: number) => `${(seconds / 3600).toFixed(1)} h`;
 const dateLabel = (key: string) =>
-  new Date(`${key}T12:00:00`).toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  key
+    ? new Date(`${key}T12:00:00`).toLocaleDateString(undefined, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      })
+    : "Choose a date";
 
 function PatternsPage() {
   // Device state and local-time history differ from the server's initial snapshot.
@@ -78,7 +83,7 @@ function PatternsPage() {
           role="status"
           aria-label="Loading usage patterns"
         >
-          <p className="patterns-overline">VOLTRA / USAGE INTELLIGENCE</p>
+          <p className="patterns-overline">VOLTRA / APPLIANCE INSIGHTS</p>
           <div />
           <div />
           <span>Loading your usage workspace…</span>
@@ -96,7 +101,7 @@ function PatternsWorkspace() {
     [preferences, setPreferences] = useState<UsagePreferences>(defaultPreferences);
   const [example, setExample] = useState(false),
     [selected, setSelected] = useState("");
-  const [date, setDate] = useState(() => dayKey(Date.now() / 1000)),
+  const [date, setDate] = useState(""),
     [selectedHour, setSelectedHour] = useState<number | null>(null);
   const [loading, setLoading] = useState(true),
     [error, setError] = useState("");
@@ -145,9 +150,13 @@ function PatternsWorkspace() {
   }, [history, liveReading.circuits, example]);
   const circuitId = circuits.some((c) => c.id === selected) ? selected : circuits[0]?.id || "";
   const originalName = circuits.find((c) => c.id === circuitId)?.name || "Your circuit";
-  const rule = example
-    ? { ...circuitDefaults(originalName), schedule: true, runtimeHours: 4 }
-    : preferences.circuits[circuitId] || circuitDefaults(originalName);
+  const rule = useMemo(
+    () =>
+      example
+        ? { ...circuitDefaults(originalName), schedule: true, runtimeHours: 4 }
+        : preferences.circuits[circuitId] || circuitDefaults(originalName),
+    [example, originalName, preferences.circuits, circuitId],
+  );
   const circuitRows = useMemo(
     () => history.filter((row) => row.circuitId === circuitId),
     [history, circuitId],
@@ -156,6 +165,48 @@ function PatternsWorkspace() {
   const dayRows = useMemo(
     () => circuitRows.filter((row) => dayKey(row.start) === date),
     [circuitRows, date],
+  );
+  useEffect(() => {
+    if (date || !circuitRows.length) return;
+    const days = new Map<string, number>();
+    for (const row of circuitRows)
+      days.set(dayKey(row.start), (days.get(dayKey(row.start)) || 0) + row.seconds);
+    const complete = [...days]
+      .filter(([, seconds]) => seconds >= 23 * 3600)
+      .map(([day]) => day)
+      .sort();
+    setDate(complete.at(-1) || [...days.keys()].sort().at(-1) || dayKey(Date.now() / 1000));
+  }, [circuitRows, date]);
+  const dailyTotals = useMemo(() => {
+    const totals = new Map<string, { readings: number; kwh: number; runtime: number }>();
+    for (const row of history) {
+      if (dayKey(row.start) !== date) continue;
+      const total = totals.get(row.circuitId) || { readings: 0, kwh: 0, runtime: 0 };
+      total.readings++;
+      total.kwh += row.wh / 1000;
+      total.runtime += row.activeSeconds;
+      totals.set(row.circuitId, total);
+    }
+    return totals;
+  }, [history, date]);
+  const applianceSummaries = useMemo(
+    () =>
+      circuits.map((circuit) => {
+        const name = (!example && preferences.circuits[circuit.id]?.name) || circuit.name;
+        return {
+          ...circuit,
+          name,
+          ...(dailyTotals.get(circuit.id) || { readings: 0, kwh: 0, runtime: 0 }),
+          icon: /fridge|refriger/i.test(name)
+            ? Refrigerator
+            : /\bac\b|air condition|cooling/i.test(name)
+              ? AirVent
+              : /light/i.test(name)
+                ? Lightbulb
+                : Plug,
+        };
+      }),
+    [circuits, preferences.circuits, example, dailyTotals],
   );
   const selectedDay = analysis.history.find((day) => day.day === date);
   const hourRows = useMemo(
@@ -289,10 +340,10 @@ function PatternsWorkspace() {
         <header className="patterns-header">
           <div>
             <p className="patterns-overline">
-              <span /> VOLTRA / USAGE INTELLIGENCE
+              <span /> VOLTRA / APPLIANCE INSIGHTS
             </p>
-            <h1>Every day has a pattern.</h1>
-            <p>Understand your energy routine. Find the moments that matter.</p>
+            <h1>Understand your appliances.</h1>
+            <p>See when each appliance runs, how much it uses, and what deserves a closer look.</p>
           </div>
           <div className="patterns-header-actions">
             <button
@@ -312,7 +363,7 @@ function PatternsWorkspace() {
               onClick={() => setSetup(true)}
             >
               <SlidersHorizontal size={15} />
-              Personalize
+              Appliance settings
             </button>
           </div>
         </header>
@@ -350,108 +401,98 @@ function PatternsWorkspace() {
         )}
         <div className="patterns-grid">
           <div className="patterns-main">
-            <section className="patterns-learning">
-              <div className="learning-top">
-                <div className="learning-icon">
-                  <Fingerprint size={28} />
+            <section className="patterns-appliances" aria-label="Choose an appliance">
+              <div className="patterns-section-head">
+                <div>
+                  <p className="patterns-overline">YOUR APPLIANCES</p>
+                  <h2>One appliance. A clearer picture.</h2>
+                  <p className="patterns-subtext">
+                    Select an appliance to explore its activity
+                    {date ? ` on ${dateLabel(date)}` : ""}.
+                  </p>
                 </div>
-                <span className="patterns-tag">
-                  {example ? "EXAMPLE PREVIEW" : analysis.stage.toUpperCase()}
-                </span>
-                <span className="learning-counter">
-                  {Math.min(analysis.comparableDays, 5)}
-                  <small> / 5 days</small>
-                </span>
+                <label className="patterns-date">
+                  <Clock3 size={15} />
+                  <input
+                    aria-label="Activity date"
+                    type="date"
+                    value={date}
+                    max={now}
+                    onChange={(e) => {
+                      if (e.target.value) setDate(e.target.value);
+                      setSelectedHour(null);
+                    }}
+                  />
+                </label>
               </div>
-              <h2>
-                {analysis.comparableDays >= 5
-                  ? "Your routine is coming into focus."
-                  : "Good insights begin with a little context."}
-              </h2>
-              <p>
-                {analysis.comparableDays >= 5
-                  ? "Comparable days now support runtime comparisons. Each observation includes its evidence, so you can decide what matters."
-                  : "Start with your own schedule. We’ll turn recorded activity into useful observations as the evidence grows."}
-              </p>
-              <div className="learning-track">
-                {[
-                  { label: "Your preferences", done: !!preferences.circuits[circuitId] || example },
-                  { label: "Recorded activity", done: circuitRows.length > 0 },
-                  { label: "Early observations", done: analysis.history.length >= 3 },
-                  { label: "Learned comparisons", done: analysis.comparableDays >= 5 },
-                ].map((step, i) => (
-                  <div key={step.label} className={cn(step.done && "done")}>
-                    <span>{step.done ? <Check size={12} /> : i + 1}</span>
-                    <p>{step.label}</p>
-                  </div>
+              <div className="patterns-appliance-grid">
+                {applianceSummaries.map((appliance) => (
+                  <button
+                    type="button"
+                    key={appliance.id}
+                    aria-pressed={circuitId === appliance.id}
+                    className={cn(
+                      "patterns-appliance",
+                      circuitId === appliance.id && "is-selected",
+                    )}
+                    onClick={() => {
+                      setSelected(appliance.id);
+                      setSelectedHour(null);
+                    }}
+                  >
+                    <span className="patterns-appliance-top">
+                      <span className="patterns-appliance-icon">
+                        <appliance.icon size={21} />
+                      </span>
+                      <span className="patterns-appliance-check">
+                        {circuitId === appliance.id ? (
+                          <Check size={14} />
+                        ) : (
+                          <ChevronRight size={15} />
+                        )}
+                      </span>
+                    </span>
+                    <strong>{appliance.name}</strong>
+                    <span className="patterns-appliance-values">
+                      <b>
+                        {appliance.readings ? appliance.kwh.toFixed(2) : "—"}
+                        <small> kWh</small>
+                      </b>
+                      <span>{appliance.readings ? hours(appliance.runtime) : "—"} active</span>
+                    </span>
+                    <span className="patterns-appliance-source">
+                      {appliance.readings
+                        ? source === "demo" || example
+                          ? "Simulated activity"
+                          : "Recorded intervals"
+                        : "No readings for this date"}
+                    </span>
+                  </button>
                 ))}
               </div>
-              <div className="learning-bottom">
-                <span>
-                  <Info size={13} /> {analysis.weekdayDays} weekdays · {analysis.weekendDays}{" "}
-                  weekend days with ≥12h coverage
-                </span>
-                {!preferences.circuits[circuitId] && !example && (
-                  <button disabled={!circuitId} onClick={() => setSetup(true)}>
-                    Set my preferences <ArrowRight size={14} />
-                  </button>
-                )}
-              </div>
+              {!circuits.length && (
+                <p className="patterns-subtext">
+                  Connect a device or explore the example to see appliances here.
+                </p>
+              )}
             </section>
-            {!example && (
-              <AdaptiveAnomalyPanel
-                source={source}
-                labels={Object.fromEntries(
-                  circuits.map((circuit) => [
-                    circuit.id,
-                    preferences.circuits[circuit.id]?.name || circuit.name,
-                  ]),
-                )}
-              />
-            )}
-            <div className="patterns-toolbar">
+            <div className="patterns-selected-heading">
               <div>
-                <label htmlFor="pattern-circuit">Monitored circuit</label>
-                <select
-                  id="pattern-circuit"
-                  value={circuitId}
-                  onChange={(e) => {
-                    setSelected(e.target.value);
-                    setSelectedHour(null);
-                  }}
-                >
-                  {circuits.length === 0 && <option value="">Waiting for circuit data</option>}
-                  {circuits.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {!example ? preferences.circuits[c.id]?.name || c.name : c.name}
-                    </option>
-                  ))}
-                </select>
+                <p className="patterns-overline">APPLIANCE DETAIL</p>
+                <h2>{rule.name}</h2>
               </div>
-              <label className="patterns-date">
-                <Clock3 size={15} />
-                <input
-                  aria-label="Activity date"
-                  type="date"
-                  value={date}
-                  max={now}
-                  onChange={(e) => {
-                    if (e.target.value) setDate(e.target.value);
-                    setSelectedHour(null);
-                  }}
-                />
-              </label>
+              <span className="patterns-tag">{date ? dateLabel(date) : "WAITING FOR DATA"}</span>
             </div>
             <div className="patterns-metrics">
               {[
                 {
                   label: "Active time",
                   value: selectedDay ? hours(selectedDay.activeSeconds) : "—",
-                  unit: `Active above ${rule.thresholdW} W`,
+                  unit: `Time drawing at least ${rule.thresholdW} W`,
                   icon: Clock3,
                 },
                 {
-                  label: "Observed energy",
+                  label: "Energy used",
                   value: selectedDay ? `${(selectedDay.wh / 1000).toFixed(2)} kWh` : "—",
                   unit: !circuitRows.length
                     ? "Awaiting circuit readings"
@@ -461,7 +502,7 @@ function PatternsWorkspace() {
                   icon: Zap,
                 },
                 {
-                  label: "Recorded coverage",
+                  label: "Time recorded",
                   value: selectedDay ? hours(selectedDay.seconds) : "—",
                   unit: `${date === now ? "Today" : dateLabel(date)} · gaps excluded`,
                   icon: Database,
@@ -480,8 +521,8 @@ function PatternsWorkspace() {
             <section className="patterns-card">
               <div className="patterns-section-head">
                 <div>
-                  <p className="patterns-overline">THE SHAPE OF YOUR DAY</p>
-                  <h2>Activity, hour by hour.</h2>
+                  <p className="patterns-overline">DAILY ACTIVITY</p>
+                  <h2>When this appliance runs</h2>
                 </div>
                 <span className="patterns-tag">{date === now ? "TODAY" : dateLabel(date)}</span>
               </div>
@@ -557,80 +598,11 @@ function PatternsWorkspace() {
                 </>
               )}
             </section>
-            <section className="patterns-card">
-              <div className="patterns-section-head">
-                <div>
-                  <p className="patterns-overline">ZOOM OUT A LITTLE</p>
-                  <h2>A week at a glance.</h2>
-                </div>
-                <span className="patterns-tag">7 DAYS</span>
-              </div>
-              <p className="patterns-subtext">
-                Activity within each recorded hour. Select a cell to inspect that day.
-              </p>
-              <div className="patterns-heat-scroll">
-                <div className="patterns-heat">
-                  <div className="heat-axis">
-                    <span />
-                    {Array.from({ length: 24 }, (_, i) => (
-                      <span key={i}>{i % 6 === 0 ? `${String(i).padStart(2, "0")}:00` : ""}</span>
-                    ))}
-                  </div>
-                  {heatDays.map((day) => (
-                    <div className="heat-row" key={day}>
-                      <span>
-                        {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
-                          weekday: "short",
-                        })}
-                      </span>
-                      {Array.from({ length: 24 }, (_, hour) => {
-                        const cell = heat.get(`${day}:${hour}`);
-                        return (
-                          <button
-                            key={hour}
-                            aria-label={`${dateLabel(day)} ${hour}:00: ${cell ? `${Math.round(cell.active / 60)} active minutes of ${Math.round(cell.seconds / 60)} recorded` : "no data"}`}
-                            title={`${dateLabel(day)} ${hour}:00 · ${cell ? `${Math.round(cell.active / 60)} min active / ${Math.round(cell.seconds / 60)} min recorded` : "No data"}`}
-                            className={cn(
-                              cell
-                                ? cell.active / cell.seconds > 0.6
-                                  ? "high"
-                                  : cell.active > 0
-                                    ? "medium"
-                                    : "low"
-                                : "unknown",
-                              date === day && selectedHour === hour && "selected",
-                            )}
-                            onClick={() => {
-                              setDate(day);
-                              setSelectedHour(hour);
-                            }}
-                          />
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="heat-legend">
-                <span>
-                  <i className="unknown" />
-                  No data
-                </span>
-                <span>
-                  <i className="low" />
-                  Recorded idle
-                </span>
-                <span>
-                  <i className="high" />
-                  Mostly active
-                </span>
-              </div>
-            </section>
             <section className="patterns-card patterns-insights">
               <div className="patterns-section-head">
                 <div>
-                  <p className="patterns-overline">EVIDENCE BEFORE ASSUMPTIONS</p>
-                  <h2>Today’s observations.</h2>
+                  <p className="patterns-overline">CURRENT OBSERVATIONS</p>
+                  <h2>What to know</h2>
                 </div>
                 <Leaf size={20} />
               </div>
@@ -706,10 +678,131 @@ function PatternsWorkspace() {
                 </button>
               </div>
             </section>
+            <details className="patterns-card patterns-detail">
+              <summary>
+                <span>
+                  <strong>Weekly activity</strong>
+                  <small>Compare hourly activity across the last seven days</small>
+                </span>
+                <ChevronRight size={17} />
+              </summary>
+              <div className="patterns-detail-body">
+                <div className="patterns-section-head">
+                  <div>
+                    <p className="patterns-overline">ZOOM OUT A LITTLE</p>
+                    <h2>A week at a glance.</h2>
+                  </div>
+                  <span className="patterns-tag">7 DAYS</span>
+                </div>
+                <p className="patterns-subtext">
+                  Activity within each recorded hour. Select a cell to inspect that day.
+                </p>
+                <div className="patterns-heat-scroll">
+                  <div className="patterns-heat">
+                    <div className="heat-axis">
+                      <span />
+                      {Array.from({ length: 24 }, (_, i) => (
+                        <span key={i}>{i % 6 === 0 ? `${String(i).padStart(2, "0")}:00` : ""}</span>
+                      ))}
+                    </div>
+                    {heatDays.map((day) => (
+                      <div className="heat-row" key={day}>
+                        <span>
+                          {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
+                            weekday: "short",
+                          })}
+                        </span>
+                        {Array.from({ length: 24 }, (_, hour) => {
+                          const cell = heat.get(`${day}:${hour}`);
+                          return (
+                            <button
+                              key={hour}
+                              aria-label={`${dateLabel(day)} ${hour}:00: ${cell ? `${Math.round(cell.active / 60)} active minutes of ${Math.round(cell.seconds / 60)} recorded` : "no data"}`}
+                              title={`${dateLabel(day)} ${hour}:00 · ${cell ? `${Math.round(cell.active / 60)} min active / ${Math.round(cell.seconds / 60)} min recorded` : "No data"}`}
+                              className={cn(
+                                cell
+                                  ? cell.active / cell.seconds > 0.6
+                                    ? "high"
+                                    : cell.active > 0
+                                      ? "medium"
+                                      : "low"
+                                  : "unknown",
+                                date === day && selectedHour === hour && "selected",
+                              )}
+                              onClick={() => {
+                                setDate(day);
+                                setSelectedHour(hour);
+                              }}
+                            />
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="heat-legend">
+                  <span>
+                    <i className="unknown" />
+                    No data
+                  </span>
+                  <span>
+                    <i className="low" />
+                    Recorded idle
+                  </span>
+                  <span>
+                    <i className="high" />
+                    Mostly active
+                  </span>
+                </div>
+              </div>
+            </details>
+            {!example && (
+              <details className="patterns-card patterns-detail">
+                <summary>
+                  <span>
+                    <strong>Unusual usage detection</strong>
+                    <small>Live model status and technical evidence</small>
+                  </span>
+                  <ChevronRight size={17} />
+                </summary>
+                <div className="patterns-detail-body">
+                  <AdaptiveAnomalyPanel
+                    source={source}
+                    labels={Object.fromEntries(
+                      circuits.map((circuit) => [
+                        circuit.id,
+                        preferences.circuits[circuit.id]?.name || circuit.name,
+                      ]),
+                    )}
+                  />
+                  <p className="patterns-subtext">
+                    Comparisons use recorded activity only. {analysis.weekdayDays} weekdays and{" "}
+                    {analysis.weekendDays} weekend days have at least 12 hours of coverage; five
+                    comparable days are needed to learn a routine.
+                  </p>
+                </div>
+              </details>
+            )}
+            <details className="patterns-card patterns-detail">
+              <summary>
+                <span>
+                  <strong>Ask about this appliance</strong>
+                  <small>Optional AI help using the selected appliance’s history</small>
+                </span>
+                <ChevronRight size={17} />
+              </summary>
+              <div className="patterns-detail-body">
+                <UsageAssistant
+                  key={`${example ? "example" : source}:${circuitId}`}
+                  context={context}
+                  sourceLabel={sourceLabel}
+                />
+              </div>
+            </details>
             <details className="patterns-data">
               <summary>
                 <Database size={16} />
-                Your data, your call.
+                History & exports
                 <ChevronRight size={16} />
               </summary>
               <div>
@@ -754,11 +847,6 @@ function PatternsWorkspace() {
               </div>
             </details>
           </div>
-          <UsageAssistant
-            key={`${example ? "example" : source}:${circuitId}`}
-            context={context}
-            sourceLabel={sourceLabel}
-          />
         </div>
         <footer className="patterns-footer">
           <Fingerprint size={15} />
@@ -853,8 +941,8 @@ function SetupDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="patterns-dialog">
         <DialogHeader>
-          <p className="patterns-overline">A LITTLE CONTEXT GOES A LONG WAY</p>
-          <DialogTitle>Make this your workspace.</DialogTitle>
+          <p className="patterns-overline">APPLIANCE PREFERENCES</p>
+          <DialogTitle>Appliance settings</DialogTitle>
           <DialogDescription>
             These are your preferences, not a learned routine. You can change them anytime.
           </DialogDescription>

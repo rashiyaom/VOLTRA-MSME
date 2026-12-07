@@ -1,3 +1,4 @@
+import { accountStorageKey } from "@/lib/accountWorkspace";
 import { readApiBase } from "@/lib/apiSettings";
 import { authSession } from "@/lib/authSession";
 import type { BillForecast, BillPlanSettings } from "@/lib/billPlan";
@@ -55,8 +56,12 @@ export function billPlanFingerprint(
   forecast: BillForecast,
 ) {
   return JSON.stringify({
+    version: 2,
     source,
     settings,
+    daysElapsed: forecast.daysElapsed,
+    daysRemaining: forecast.daysRemaining,
+    elapsedKwh: forecast.elapsedKwh,
     loads: forecast.loads.map((load) => ({
       id: load.id,
       dailyKwh: Number(load.dailyKwh.toFixed(4)),
@@ -67,7 +72,7 @@ export function billPlanFingerprint(
 }
 
 function cacheKey(source: UsageSource) {
-  return `voltra.bill-plan.ai.${source}`;
+  return accountStorageKey(`voltra.bill-plan.ai.${source}`);
 }
 
 export function readCachedAiBillPlan(source: UsageSource, fingerprint: string): AiBillPlan | null {
@@ -112,6 +117,11 @@ export async function generateAiBillPlan(
         },
         forecast: {
           billingDays: forecast.billingDays,
+          daysElapsed: forecast.daysElapsed,
+          daysRemaining: forecast.daysRemaining,
+          elapsedKwh: forecast.elapsedKwh,
+          minimumBill: forecast.minimumBill,
+          hasUsageData: forecast.hasUsageData,
           dailyEnergyAllowance: forecast.dailyEnergyAllowance,
           projectedKwh: forecast.projectedKwh,
           projectedBill: forecast.projectedBill,

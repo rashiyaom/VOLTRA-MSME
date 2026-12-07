@@ -1,7 +1,7 @@
 """
 auth_router.py
 ==============
-FastAPI auth router — wires the Vite frontend to MongoDB Atlas.
+FastAPI auth router — MongoDB by default, or explicit local SQLite storage.
 
 Endpoints:
   POST /api/auth/register        — create a new operator account
@@ -17,6 +17,7 @@ import re
 import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import bcrypt
 import httpx
@@ -30,6 +31,8 @@ from pymongo.errors import DuplicateKeyError
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 # ── Config ────────────────────────────────────────────────────────────────────
+AUTH_STORAGE      = os.getenv("AUTH_STORAGE", "mongodb").strip().lower()
+AUTH_SQLITE_PATH  = os.getenv("AUTH_SQLITE_PATH", str(Path(__file__).parent / ".local" / "accounts.sqlite3"))
 MONGODB_URI       = os.getenv("MONGODB_URI", "")
 JWT_SECRET        = os.getenv("JWT_SECRET", "change-me-in-production")
 JWT_ALGORITHM     = os.getenv("JWT_ALGORITHM", "HS256")
@@ -47,7 +50,12 @@ _mongo_client: MongoClient | None = None
 
 
 def _get_db():
-    """Return the 'voltra' database, opening the client once per process with certifi TLS."""
+    """Return the configured database; SQLite is opt-in and never a silent fallback."""
+    if AUTH_STORAGE == "sqlite":
+        from local_accounts import LocalDatabase
+        return LocalDatabase(AUTH_SQLITE_PATH)
+    if AUTH_STORAGE != "mongodb":
+        raise RuntimeError("AUTH_STORAGE must be mongodb or sqlite")
     global _mongo_client
     if _mongo_client is None:
         if not MONGODB_URI:
@@ -164,12 +172,14 @@ class ProfileResponse(BaseModel):
     image: str | None
     createdAt: str
     lastLoginAt: str
+    workspace: dict | None = None
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _doc_to_profile(doc: dict) -> dict:
     return {
+        "workspace":   doc.get("workspace"),
         "id":          str(doc["_id"]),
         "name":        doc.get("name", ""),
         "email":       doc.get("email", ""),

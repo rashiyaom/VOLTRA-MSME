@@ -70,7 +70,7 @@ export function circuitWatts(snapshot: TelemetrySnapshot, id: string) {
   const circuit = snapshot.circuits.find((c) => c.id === id);
   if (!circuit || !Number.isFinite(circuit.current) || circuit.current < 0) return null;
   if (direct !== undefined && Number.isFinite(direct) && direct >= 0)
-    return { watts: direct, estimated: false };
+    return { watts: direct, estimated: Boolean(snapshot.power_mode?.includes("estimated") || snapshot.power_mode === "simulated") };
   const watts = snapshot.voltage_rms * circuit.current * snapshot.power_factor;
   return Number.isFinite(watts) && watts >= 0 ? { watts, estimated: true } : null;
 }

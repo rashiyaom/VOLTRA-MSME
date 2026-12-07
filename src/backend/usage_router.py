@@ -35,13 +35,15 @@ BILL_PLAN_PROMPT = """You are VOLTRA's household electricity planning engine. Cr
 Hard rules:
 - Return JSON only, matching the requested shape exactly.
 - Create exactly one entry for every date from cycleStart through cycleEnd, inclusive, in chronological order. Never omit or duplicate a date.
+- The first forecast.daysElapsed dates are completed. Label these as estimated history and give no runtime targets or advice to change past use. Only the remaining forecast.daysRemaining dates can have savings actions. elapsedKwh is an estimate from the baseline, never a meter reading.
 - Refer only to supplied loads and use their exact loadId values. Never invent an appliance, tariff, measurement, household routine, or saving.
-- Preserve essential loads. Use each load's recommendedHoursPerDay and recommendedDailyKwh as the monthly-plan ceiling unless it is already below its current use.
+- Preserve essential loads in full. Use each load's recommendedHoursPerDay and recommendedDailyKwh as the ceiling for each remaining date. If the target is unachievable, explain the shortfall; never promise otherwise or invent additional cuts to essentials.
 - Make the schedule operational: include numeric limits, useful time windows, and appliance-specific actions. Do not write vague advice such as “use less electricity”.
 - Vary flexible activities sensibly across weekdays and weekends. Spread weekly-use appliances across realistic dates instead of repeating the same instruction every day.
 - Do not claim the plan controls devices automatically or guarantees a utility bill. It is an advisory plan.
+- All kWh, costs, projected totals and savings are estimates under the supplied flat-rate tariff and load assumptions. Do not claim an official Gujarat tariff, subsidies or slab accuracy. Moving use to another hour does not save money at a flat rate; only reduced kWh does. Always disclose demo context when source is demo, and distinguish estimated loads from measurements.
 - Keep each day's focus short, include 2-4 specific actions, and include targets only for loads that need a meaningful instruction that day.
-- budgetWeight controls how the deterministic daily kWh allowance is distributed. Use 0.75-1.25, with all days averaging approximately 1.0.
+- budgetWeight controls only flexible future kWh after essential daily energy is reserved. Use 0.75-1.25, with remaining days averaging approximately 1.0. It does not change the monthly estimate or completed days.
 
 Required JSON shape:
 {
@@ -135,6 +137,11 @@ class BillPlanSettingsInput(BaseModel):
 class BillPlanForecastInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
     billingDays: int = Field(ge=1, le=62)
+    daysElapsed: int = Field(default=0, ge=0, le=62)
+    daysRemaining: int | None = Field(default=None, ge=0, le=62)
+    elapsedKwh: float = Field(default=0, ge=0, le=1_000_000)
+    minimumBill: float = Field(default=0, ge=0, le=10_000_000)
+    hasUsageData: bool = True
     dailyEnergyAllowance: float = Field(ge=0, le=100_000)
     projectedKwh: float = Field(ge=0, le=1_000_000)
     projectedBill: float = Field(ge=0, le=10_000_000)
@@ -168,9 +175,18 @@ class BillPlanningRequest(BaseModel):
         expected = (self.settings.cycleEnd - self.settings.cycleStart).days + 1
         if self.forecast.billingDays != expected:
             raise ValueError("Forecast days do not match the billing cycle.")
+        if self.forecast.daysRemaining is None:
+            self.forecast.daysRemaining = expected - self.forecast.daysElapsed
+        if self.forecast.daysElapsed + self.forecast.daysRemaining != expected or self.forecast.daysRemaining < 0:
+            raise ValueError("Completed and remaining days must match the billing cycle.")
+        if self.forecast.plannedKwh < self.forecast.elapsedKwh:
+            raise ValueError("The plan cannot reduce energy from completed days.")
         ids = [item.id for item in self.loads]
         if len(ids) != len(set(ids)):
             raise ValueError("Each household load must have a unique id.")
+        essential_kwh = sum(load.recommendedDailyKwh for load in self.loads if load.essential)
+        if essential_kwh * self.forecast.daysRemaining > self.forecast.plannedKwh - self.forecast.elapsedKwh + 0.001:
+            raise ValueError("The remaining plan must preserve essential energy.")
         return self
 
 
@@ -403,20 +419,26 @@ def _finalize_bill_plan(generated: GeneratedBillPlan, body: BillPlanningRequest,
         raise ValueError("Groq did not return one plan entry for every billing date.")
 
     loads = {item.id: item for item in body.loads}
+    elapsed_days = body.forecast.daysElapsed
+    remaining_days = body.forecast.daysRemaining or 0
     weights = [max(0.75, min(1.25, item.budgetWeight)) for item in generated.days]
-    weight_total = sum(weights) or len(weights)
+    weight_total = sum(weights[elapsed_days:]) or 1
     planned_kwh = body.forecast.plannedKwh
-    if planned_kwh <= 0:
-        planned_kwh = body.forecast.dailyEnergyAllowance * body.forecast.billingDays
+    remaining_kwh = max(0, planned_kwh - body.forecast.elapsedKwh)
+    essential_daily = sum(load.recommendedDailyKwh for load in body.loads if load.essential)
+    flexible_kwh = max(0, remaining_kwh - essential_daily * remaining_days)
     tax_multiplier = 1 + body.settings.taxPercent / 100
     daily_fixed = body.settings.fixedCharges / body.forecast.billingDays
+    expected_bill = (planned_kwh * body.settings.tariffRate + body.settings.fixedCharges) * tax_multiplier
+    projected_bill = (body.forecast.projectedKwh * body.settings.tariffRate + body.settings.fixedCharges) * tax_multiplier
     days = []
 
-    for item, weight in zip(generated.days, weights):
-        daily_kwh = planned_kwh * weight / weight_total
+    for index, (item, weight) in enumerate(zip(generated.days, weights)):
+        completed = index < elapsed_days
+        daily_kwh = body.forecast.elapsedKwh / elapsed_days if completed else essential_daily + flexible_kwh * weight / weight_total
         targets = []
         seen: set[str] = set()
-        for target in item.loadTargets:
+        for target in ([] if completed else item.loadTargets):
             load = loads.get(target.loadId)
             if not load or target.loadId in seen:
                 continue
@@ -438,12 +460,15 @@ def _finalize_bill_plan(generated: GeneratedBillPlan, body: BillPlanningRequest,
         days.append(
             {
                 "date": item.date.isoformat(),
-                "focus": item.focus,
+                "focus": "Completed day · estimated use" if completed else item.focus,
                 "budgetKwh": round(daily_kwh, 3),
                 "estimatedCostInr": round(
                     (daily_kwh * body.settings.tariffRate + daily_fixed) * tax_multiplier, 2
                 ),
-                "actions": item.actions,
+                "actions": [
+                    "This day's use is estimated from the baseline, not a meter reading.",
+                    "Completed use is retained; savings suggestions apply only to remaining days.",
+                ] if completed else item.actions,
                 "loadTargets": targets,
             }
         )
@@ -467,15 +492,15 @@ def _finalize_bill_plan(generated: GeneratedBillPlan, body: BillPlanningRequest,
 
     return {
         "headline": generated.headline,
-        "summary": generated.summary,
+        "summary": ("Illustrative demo plan. " if body.source == "demo" else "Estimated plan. ") + generated.summary,
         "priorities": generated.priorities,
-        "expectedMonthlyKwh": round(sum(day["budgetKwh"] for day in days), 2),
-        "expectedBillInr": round(body.forecast.plannedBill, 2),
+        "expectedMonthlyKwh": round(planned_kwh, 2),
+        "expectedBillInr": round(expected_bill, 2),
         "savingsInr": round(
-            max(0, body.forecast.projectedBill - body.forecast.plannedBill), 2
+            max(0, projected_bill - expected_bill), 2
         ),
         "targetInr": body.settings.target,
-        "achievable": body.forecast.achievable,
+        "achievable": body.forecast.achievable and expected_bill <= body.settings.target,
         "source": body.source,
         "weeks": weeks,
         "days": days,

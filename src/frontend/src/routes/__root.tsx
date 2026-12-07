@@ -67,6 +67,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
+      { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "VOLTRA MSME — Smart Home Energy & Circuit Protection" },
       { name: "description", content: "VOLTRA MSME is an ESP32 based smart home energy monitoring and circuit protection system with real-time AC telemetry, 5-relay smart breaker control, and autonomous overcurrent protection." },
       { name: "author", content: "VOLTRA Smart Energy Systems" },

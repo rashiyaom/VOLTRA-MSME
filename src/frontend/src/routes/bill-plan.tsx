@@ -1,3 +1,5 @@
+import "@/bill-workspace.css";
+import { readAccountWorkspace } from "@/lib/accountWorkspace";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
@@ -20,6 +22,7 @@ import {
   Refrigerator,
   RefreshCw,
   ShieldCheck,
+  Settings2,
   Sparkles,
   Trash2,
   TrendingDown,
@@ -36,6 +39,8 @@ import { readUsagePreferences } from "@/services/usageHistory";
 import { usageHistory } from "@/services/usageHistory";
 import {
   buildBillForecast,
+  billBreakdown,
+  validCycle,
   categoryLabels,
   defaultBillPlanSettings,
   manualApplianceToLoad,
@@ -44,6 +49,7 @@ import {
   saveBillPlanSettings,
   type ApplianceCategory,
   type BillPlanSettings,
+  type BillForecast,
   type LoadPlan,
   type ManualAppliance,
 } from "@/lib/billPlan";
@@ -75,6 +81,14 @@ const money = (value: number) =>
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(Number.isFinite(value) ? value : 0);
+
+const moneyExact = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 
 const planDate = (value: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-IN", options).format(new Date(`${value}T12:00:00`));
@@ -118,6 +132,7 @@ function BillPlanWorkspace() {
   const [applianceOpen, setApplianceOpen] = useState(false);
   const [draft, setDraft] = useState(settings);
   const [manualDraft, setManualDraft] = useState<ManualAppliance>(emptyManual);
+  const [view, setView] = useState<"appliances" | "details" | "schedule">("appliances");
   const [selectedLoad, setSelectedLoad] = useState<string | null>(null);
   const [aiPlan, setAiPlan] = useState<AiBillPlan | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -164,6 +179,7 @@ function BillPlanWorkspace() {
     };
   }, [source, tariffRate]);
 
+  const example = source === "demo" ? readAccountWorkspace() : null;
   const preferences = readUsagePreferences(source);
   const monitored = useMemo(
     () =>
@@ -203,13 +219,6 @@ function BillPlanWorkspace() {
   }, [source, planFingerprint]);
 
   useEffect(() => () => planAbort.current?.abort(), []);
-  const projectedRatio = settings.target > 0 ? forecast.projectedBill / settings.target : 0;
-  const plannedRatio = settings.target > 0 ? forecast.plannedBill / settings.target : 0;
-  const averageConfidence = monitored.some((load) => load.confidence === "measured")
-    ? "Measured history"
-    : rows.length
-      ? "Still learning"
-      : "Starting estimate";
   const cycleStart = new Date(`${settings.cycleStart}T00:00:00`).getTime() / 1000;
   const cycleEnd = new Date(`${settings.cycleEnd}T23:59:59`).getTime() / 1000;
   const recordedKwh = rows
@@ -257,23 +266,50 @@ function BillPlanWorkspace() {
   };
 
   const saveGoal = () => {
-    if (draft.target <= 0 || draft.tariffRate <= 0 || !draft.cycleStart || !draft.cycleEnd) {
+    if (
+      ![draft.target, draft.tariffRate, draft.fixedCharges, draft.taxPercent].every(
+        Number.isFinite,
+      ) ||
+      draft.target <= 0 ||
+      draft.tariffRate <= 0 ||
+      draft.fixedCharges < 0 ||
+      draft.taxPercent < 0 ||
+      draft.taxPercent > 100
+    ) {
       toast.error("Add a valid target, tariff, and billing period.");
       return;
     }
-    if (draft.cycleEnd < draft.cycleStart) {
-      toast.error("Billing cycle end must be after its start.");
+    if (!validCycle(draft.cycleStart, draft.cycleEnd)) {
+      toast.error(
+        "Choose valid billing dates, with the end on or after the start (up to 62 days).",
+      );
       return;
     }
     const next = { ...draft, configured: true };
     persist(next, "Monthly bill settings saved");
     setSetupOpen(false);
-    void buildWithGroq(next, buildBillForecast(next, allLoads));
   };
 
   const addAppliance = () => {
-    if (!manualDraft.name.trim() || manualDraft.watts <= 0 || manualDraft.quantity <= 0) {
-      toast.error("Add an appliance name, power, and quantity.");
+    if (
+      !manualDraft.name.trim() ||
+      ![
+        manualDraft.watts,
+        manualDraft.quantity,
+        manualDraft.hoursPerUse,
+        manualDraft.usesPerWeek,
+      ].every(Number.isFinite) ||
+      manualDraft.watts <= 0 ||
+      !Number.isInteger(manualDraft.quantity) ||
+      manualDraft.quantity <= 0 ||
+      manualDraft.hoursPerUse <= 0 ||
+      manualDraft.hoursPerUse > 24 ||
+      manualDraft.usesPerWeek <= 0 ||
+      manualDraft.hoursPerUse * manualDraft.usesPerWeek > 168
+    ) {
+      toast.error(
+        "Use a name, positive power, whole-number quantity, and a schedule within 168 hours per week.",
+      );
       return;
     }
     const appliance = {
@@ -303,416 +339,478 @@ function BillPlanWorkspace() {
 
   return (
     <div className="bill-page">
-      <div className="bill-orb bill-orb-one" aria-hidden="true" />
-      <div className="bill-orb bill-orb-two" aria-hidden="true" />
       <main className="bill-shell">
-        <header className="bill-hero">
-          <div className="bill-hero-copy">
-            <p className="bill-kicker">
-              <span /> VOLTRA / BILL INTELLIGENCE
-            </p>
-            <h1>
-              Give every rupee
-              <br />
-              <em>a job.</em>
-            </h1>
-            <p className="bill-intro">
-              Set the bill you want. VOLTRA turns your detected circuits and declared appliances
-              into a plan your household can actually follow.
-            </p>
-            <div className="bill-source-note">
-              <ShieldCheck />
-              <span>
-                Planning with <strong>{monitored.length} detected</strong> and{" "}
-                <strong>{manual.length} added</strong>{" "}
-                {manual.length === 1 ? "appliance" : "appliances"}.
-              </span>
-            </div>
+        <header className="bill-workspace-header">
+          <div>
+            <p className="bill-eyebrow">YOUR HOME / BILL PLAN</p>
+            <h1>Every appliance. Every rupee.</h1>
+            <p>Understand what each appliance costs and plan your monthly spend.</p>
           </div>
-
-          <div className="bill-goal-card">
-            <div className="bill-goal-top">
-              <span>MONTHLY TARGET</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(settings);
-                  setSetupOpen(true);
-                }}
-              >
-                Edit plan
-              </button>
-            </div>
-            <div className="bill-ring-wrap">
-              <BudgetRing value={Math.min(1.35, plannedRatio)} warning={plannedRatio > 1} />
-              <div className="bill-ring-label">
-                <small>PLAN LANDS AT</small>
-                <strong>{money(forecast.plannedBill)}</strong>
-                <span>of {money(settings.target)}</span>
-              </div>
-            </div>
-            <div className={cn("bill-verdict", forecast.achievable ? "is-good" : "is-warning")}>
-              {forecast.achievable ? <CheckCircle2 /> : <TriangleAlert />}
-              <div>
-                <strong>
-                  {forecast.achievable ? "Target is workable" : "Target needs another decision"}
-                </strong>
-                <span>
-                  {forecast.achievable
-                    ? `${money(Math.max(0, settings.target - forecast.plannedBill))} breathing room after the plan.`
-                    : `Known essential use still lands ${money(forecast.plannedBill - settings.target)} over target.`}
-                </span>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {!settings.configured && (
-          <button type="button" className="bill-start-banner" onClick={() => setSetupOpen(true)}>
-            <span className="bill-start-icon">
-              <Sparkles />
-            </span>
-            <span>
-              <strong>Start with your bill target</strong>
-              <small>It takes about a minute. You can revise it at any time.</small>
-            </span>
-            <ArrowRight />
+          <button
+            type="button"
+            className="bill-workspace-button"
+            onClick={() => {
+              setDraft(settings);
+              setSetupOpen(true);
+            }}
+          >
+            <Settings2 size={16} /> Edit budget & tariff
           </button>
-        )}
-
-        <section className="bill-stat-grid" aria-label="Budget summary">
-          <StatCard
-            icon={<CircleGauge />}
-            label="Without changes"
-            value={money(forecast.projectedBill)}
-            note={
-              projectedRatio > 1 ? `${money(forecast.gap)} over target` : "Already within target"
-            }
-            tone={projectedRatio > 1 ? "coral" : "green"}
-          />
-          <StatCard
-            icon={<CalendarDays />}
-            label="Daily allowance"
-            value={`${forecast.dailyEnergyAllowance.toFixed(1)} kWh`}
-            note={`${forecast.billingDays}-day billing cycle`}
-            tone="blue"
-          />
-          <StatCard
-            icon={<Zap />}
-            label="Recorded this cycle"
-            value={`${recordedKwh.toFixed(1)} kWh`}
-            note={averageConfidence}
-            tone="lime"
-          />
-          <StatCard
-            icon={<Clock3 />}
-            label="Time remaining"
-            value={`${forecast.daysRemaining} days`}
-            note={`${forecast.daysElapsed} days into this cycle`}
-            tone="violet"
-          />
-        </section>
-
-        <section className="bill-trajectory-card">
-          <div className="bill-section-heading">
-            <div>
-              <p className="bill-eyebrow">MONTH-END TRAJECTORY</p>
-              <h2>Your target has a path.</h2>
-              <p>The solid line is the plan. The dotted line shows where current habits lead.</p>
-            </div>
-            <div className="bill-chart-legend" aria-label="Chart legend">
-              <span>
-                <i className="plan" /> Planned
-              </span>
-              <span>
-                <i className="current" /> Current pace
-              </span>
-              <span>
-                <i className="target" /> Target
-              </span>
-            </div>
-          </div>
-          <TrajectoryChart
-            days={forecast.billingDays}
-            target={settings.target}
-            projected={forecast.projectedBill}
-            planned={forecast.plannedBill}
-          />
-          <div className="bill-chart-callout">
-            <TrendingDown />
-            <span>
-              Following the plan removes{" "}
-              <strong>{money(Math.max(0, forecast.projectedBill - forecast.plannedBill))}</strong>{" "}
-              from the current projection.
-            </span>
-          </div>
-        </section>
-
-        <section className="bill-ai-plan" aria-labelledby="bill-ai-plan-title">
-          <div className="bill-ai-head">
-            <div className="bill-ai-mark" aria-hidden="true">
-              <Sparkles />
-            </div>
-            <div>
-              <p className="bill-eyebrow">GROQ MONTHLY PLANNER</p>
-              <h2 id="bill-ai-plan-title">
-                {aiPlan?.headline || "A calendar built around your actual loads."}
-              </h2>
-              <p>
-                {aiPlan?.summary ||
-                  "Generate a dated, appliance-level plan from your target, tariff, billing cycle, and VOLTRA usage evidence."}
-              </p>
-            </div>
+        </header>
+        <div className="bill-context-bar">
+          <span>
+            <CalendarDays size={15} />{" "}
+            {planDate(settings.cycleStart, { day: "numeric", month: "short" })} –{" "}
+            {planDate(settings.cycleEnd, { day: "numeric", month: "short", year: "numeric" })}
+          </span>
+          <span>
+            ₹{settings.tariffRate.toFixed(2)} / unit <small>1 unit = 1 kWh</small>
+          </span>
+          <span className="bill-source-label">
+            <i /> {source === "demo" ? "Simulated example" : "Hardware history + estimates"}
+          </span>
+        </div>
+        <nav className="bill-view-tabs" aria-label="Bill plan sections">
+          {(
+            [
+              ["appliances", "Your appliances"],
+              ["details", "Bill details"],
+              ["schedule", "Daily schedule"],
+            ] as const
+          ).map(([id, label]) => (
             <button
+              key={id}
               type="button"
-              className="bill-ai-generate"
-              disabled={aiLoading || !allLoads.length}
-              onClick={() => void buildWithGroq()}
+              aria-current={view === id ? "page" : undefined}
+              onClick={() => setView(id)}
             >
-              {aiLoading ? (
-                <Loader2 className="animate-spin" />
-              ) : aiPlan ? (
-                <RefreshCw />
-              ) : (
-                <Sparkles />
-              )}
-              {aiLoading
-                ? "Building every day…"
-                : aiPlan
-                  ? "Regenerate plan"
-                  : "Generate with Groq"}
+              {label}
             </button>
-          </div>
+          ))}
+        </nav>
+        {view === "appliances" && (
+          <div className="bill-appliance-layout">
+            <section className="bill-plan-section">
+              <div className="bill-section-heading bill-plan-heading">
+                <div>
+                  <h2>Where your electricity goes</h2>
+                  <p>
+                    {allLoads.length} appliances · estimated energy charges for this billing period
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="bill-add-button"
+                  onClick={() => setApplianceOpen(true)}
+                >
+                  <Plus /> Add appliance
+                </button>
+              </div>
 
-          {aiError && (
-            <div className="bill-ai-error" role="alert">
-              <TriangleAlert /> <span>{aiError}</span>
-            </div>
-          )}
+              {loading ? (
+                <div className="bill-load-state">
+                  <Loader2 className="animate-spin" /> Reading circuit history…
+                </div>
+              ) : allLoads.length ? (
+                <div className="bill-load-list">
+                  {forecast.loads.map((load) => (
+                    <LoadRow
+                      key={load.id}
+                      load={load}
+                      settings={settings}
+                      source={source}
+                      expanded={selectedLoad === load.id}
+                      onToggle={() => setSelectedLoad(selectedLoad === load.id ? null : load.id)}
+                      onRemove={load.monitored ? undefined : () => removeAppliance(load.id)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="bill-empty">
+                  <div>
+                    <Gauge />
+                  </div>
+                  <h3>No household loads yet</h3>
+                  <p>
+                    Connect your VOLTRA device or add an unmonitored appliance to begin the plan.
+                  </p>
+                  <button type="button" onClick={() => setApplianceOpen(true)}>
+                    <Plus /> Add appliance
+                  </button>
+                </div>
+              )}
+            </section>
 
-          {aiLoading ? (
-            <div className="bill-ai-building" role="status">
-              <span className="bill-ai-loader">
-                <Sparkles />
-                <i />
-              </span>
-              <div>
-                <strong>Groq is allocating {forecast.billingDays} days</strong>
+            <aside className="bill-receipt" aria-label="Monthly bill summary">
+              <p className="bill-eyebrow">YOUR MONTH AT A GLANCE</p>
+              <h2>Estimated bill</h2>
+              <strong className="bill-receipt-total">
+                {loading || !forecast.hasUsageData ? "—" : moneyExact(forecast.plannedBill)}
+              </strong>
+              <p className="bill-receipt-caption">
+                For the {forecast.billingDays}-day period, following this plan.
+              </p>
+              <dl>
+                <div>
+                  <dt>Appliance energy</dt>
+                  <dd>{moneyExact(billBreakdown(forecast.plannedKwh, settings).energy)}</dd>
+                </div>
+                <div>
+                  <dt>Fixed charges</dt>
+                  <dd>{moneyExact(settings.fixedCharges)}</dd>
+                </div>
+                <div>
+                  <dt>Tax / duty ({settings.taxPercent}%)</dt>
+                  <dd>{moneyExact(billBreakdown(forecast.plannedKwh, settings).tax)}</dd>
+                </div>
+              </dl>
+              <div className="bill-budget-status">
+                <span>
+                  Your monthly budget <b>{money(settings.target)}</b>
+                </span>
+                <progress
+                  max={settings.target}
+                  value={Math.min(settings.target, forecast.plannedBill)}
+                  aria-label="Estimated bill against budget"
+                />
                 <p>
-                  Balancing essential loads, flexible runtime, tariff, taxes, and the{" "}
-                  {money(settings.target)} ceiling.
+                  {!forecast.hasUsageData
+                    ? "Add usage history to compare with your budget."
+                    : forecast.achievable
+                      ? `${moneyExact(Math.max(0, settings.target - forecast.plannedBill))} within budget`
+                      : `${moneyExact(Math.max(0, forecast.plannedBill - settings.target))} above budget`}
                 </p>
               </div>
-            </div>
-          ) : aiPlan && activePlanDay ? (
-            <>
-              <div className="bill-ai-metrics">
-                <span>
-                  <small>Planned bill</small>
-                  <strong>{money(aiPlan.expectedBillInr)}</strong>
-                </span>
-                <span>
-                  <small>Energy envelope</small>
-                  <strong>{aiPlan.expectedMonthlyKwh.toFixed(1)} kWh</strong>
-                </span>
-                <span>
-                  <small>Projected saving</small>
-                  <strong>{money(aiPlan.savingsInr)}</strong>
-                </span>
-                <span>
-                  <small>Plan source</small>
-                  <strong>{aiPlan.source === "demo" ? "Demo evidence" : "Live history"}</strong>
-                </span>
-              </div>
-
-              <div className="bill-week-strip" aria-label="Weekly plan summary">
-                {aiPlan.weeks.map((week) => (
-                  <button
-                    type="button"
-                    key={week.week}
-                    className={cn(
-                      selectedPlanDate >= week.startDate &&
-                        selectedPlanDate <= week.endDate &&
-                        "active",
-                    )}
-                    onClick={() => setSelectedPlanDate(week.startDate)}
-                  >
-                    <span>WEEK {week.week}</span>
-                    <strong>{week.budgetKwh.toFixed(1)} kWh</strong>
-                    <small>
-                      {planDate(week.startDate, { day: "numeric", month: "short" })}–
-                      {planDate(week.endDate, { day: "numeric", month: "short" })}
-                    </small>
-                  </button>
-                ))}
-              </div>
-
-              <div className="bill-calendar-strip" aria-label="Select a day in the billing plan">
-                {aiPlan.days.map((day) => (
-                  <button
-                    type="button"
-                    key={day.date}
-                    className={cn(day.date === activePlanDay.date && "active")}
-                    onClick={() => setSelectedPlanDate(day.date)}
-                    aria-pressed={day.date === activePlanDay.date}
-                  >
-                    <span>{planDate(day.date, { weekday: "short" })}</span>
-                    <strong>{planDate(day.date, { day: "2-digit" })}</strong>
-                    <small>{day.budgetKwh.toFixed(1)} kWh</small>
-                  </button>
-                ))}
-              </div>
-
-              <article className="bill-day-card">
-                <div className="bill-day-date">
-                  <CalendarCheck2 />
-                  <div>
-                    <span>
-                      {planDate(activePlanDay.date, {
-                        weekday: "long",
-                        day: "numeric",
-                        month: "long",
-                      })}
-                    </span>
-                    <h3>{activePlanDay.focus}</h3>
-                  </div>
-                  <div className="bill-day-budget">
-                    <small>DAY ENVELOPE</small>
-                    <strong>{activePlanDay.budgetKwh.toFixed(2)} kWh</strong>
-                    <span>≈ {money(activePlanDay.estimatedCostInr)}</span>
-                  </div>
-                </div>
-                <div className="bill-day-grid">
-                  <div className="bill-day-actions">
-                    <p className="bill-eyebrow">TODAY'S CHECKLIST</p>
-                    {activePlanDay.actions.map((action) => (
-                      <div key={action}>
-                        <Check />
-                        <span>{action}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="bill-day-targets">
-                    <p className="bill-eyebrow">APPLIANCE WINDOWS</p>
-                    {activePlanDay.loadTargets.length ? (
-                      activePlanDay.loadTargets.map((target) => (
-                        <div key={target.loadId}>
-                          <span className="bill-target-icon">
-                            {categoryIcon(target.category as ApplianceCategory)}
-                          </span>
-                          <span>
-                            <strong>{target.name}</strong>
-                            <small>{target.note}</small>
-                          </span>
-                          <span className="bill-target-time">
-                            <b>{target.hours.toFixed(1)} h</b>
-                            <small>{target.timeWindow}</small>
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="bill-no-targets">
-                        <Info /> No special appliance window today; follow the checklist and daily
-                        envelope.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </article>
-
-              <div className="bill-priority-row">
-                {aiPlan.priorities.map((priority, index) => (
-                  <span key={priority}>
-                    <b>{String(index + 1).padStart(2, "0")}</b>
-                    {priority}
+              <div className="bill-receipt-next">
+                <Clock3 size={17} />
+                <p>
+                  <strong>{forecast.daysRemaining} days left in this period</strong>
+                  <span>
+                    {forecast.dailyEnergyAllowance.toFixed(2)} units/day available across all
+                    appliances to meet your budget.
                   </span>
-                ))}
+                </p>
               </div>
-              <p className="bill-ai-footnote">
-                Generated by {aiPlan.provider} · Cost remains an estimate; your utility meter and
-                tariff bill are authoritative.
-              </p>
-            </>
-          ) : (
-            <div className="bill-ai-empty">
-              <div>
-                <CalendarCheck2 />
-              </div>
-              <strong>Ready for a real day-by-day plan</strong>
-              <p>
-                Each billing date gets a kWh envelope, concrete actions, and appliance windows
-                grounded in the loads shown below.
-              </p>
-            </div>
-          )}
-        </section>
-
-        <section className="bill-plan-section">
-          <div className="bill-section-heading bill-plan-heading">
-            <div>
-              <p className="bill-eyebrow">YOUR HOUSEHOLD PLAN</p>
-              <h2>Small instructions. Clear impact.</h2>
-              <p>Recommendations appear only for detected circuits and appliances you add.</p>
-            </div>
-            <button
-              type="button"
-              className="bill-add-button"
-              onClick={() => setApplianceOpen(true)}
-            >
-              <Plus /> Add appliance
-            </button>
-          </div>
-
-          {loading ? (
-            <div className="bill-load-state">
-              <Loader2 className="animate-spin" /> Reading circuit history…
-            </div>
-          ) : allLoads.length ? (
-            <div className="bill-load-list">
-              {forecast.loads.map((load, index) => (
-                <LoadRow
-                  key={load.id}
-                  load={load}
-                  index={index}
-                  maxCost={Math.max(...forecast.loads.map((item) => item.monthlyCost), 1)}
-                  expanded={selectedLoad === load.id}
-                  onToggle={() => setSelectedLoad(selectedLoad === load.id ? null : load.id)}
-                  onRemove={load.monitored ? undefined : () => removeAppliance(load.id)}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="bill-empty">
-              <div>
-                <Gauge />
-              </div>
-              <h3>No household loads yet</h3>
-              <p>Connect your VOLTRA device or add an unmonitored appliance to begin the plan.</p>
-              <button type="button" onClick={() => setApplianceOpen(true)}>
-                <Plus /> Add appliance
+              <button
+                type="button"
+                className="bill-workspace-button"
+                onClick={() => setView("details")}
+              >
+                See calculation & assumptions <ArrowRight size={15} />
               </button>
-            </div>
-          )}
-        </section>
-
-        <section className="bill-coverage">
-          <div className="bill-coverage-icon">
-            <Waves />
-          </div>
-          <div>
-            <p className="bill-eyebrow">WHAT THIS PLAN KNOWS</p>
-            <h2>
-              {monitored.length} monitored circuits + {manual.length} household estimates
-            </h2>
-            <p>
-              Unknown appliances are excluded until you add them. Missing monitoring time remains
-              unknown, and the forecast becomes more reliable as VOLTRA records more complete days.
+              <p className="bill-receipt-caption">
+                {source === "demo"
+                  ? "Example data, not a utility bill."
+                  : "An estimate for the listed appliances."}{" "}
+                Add any unlisted utility charges in your tariff settings.
+              </p>
+            </aside>
+            <p className="bill-workspace-note">
+              <Info size={15} />
+              Add only appliances outside an existing monitored circuit, so the same electricity is
+              not counted twice.
             </p>
           </div>
-          <Link to="/patterns" className="bill-text-link">
-            Review detected patterns <ChevronRight />
-          </Link>
-        </section>
+        )}
+        {view === "details" && (
+          <>
+            <BillDetails settings={settings} forecast={forecast} source={source} />
+            {example && (
+              <details className="bill-trajectory-card bill-disclosure">
+                <summary>
+                  <span>
+                    <strong>Your three-device example</strong>
+                    <small>
+                      Seeded history · {example.historyStart} to {example.historyEnd} · Asia/Kolkata
+                    </small>
+                  </span>
+                  <ChevronRight />
+                </summary>
+                <div className="bill-section-heading">
+                  <p>{example.notes}</p>
+                </div>
+                {example.devices.map((device) => (
+                  <div className="bill-section-heading" key={device.id}>
+                    <div>
+                      <h3>{device.name}</h3>
+                      <p>{device.description}</p>
+                    </div>
+                  </div>
+                ))}
+                {example.scenarios.map((scenario) => (
+                  <div className="bill-section-heading" key={scenario.name}>
+                    <div>
+                      <h3>{scenario.name}</h3>
+                      <p>{scenario.description}</p>
+                    </div>
+                  </div>
+                ))}
+              </details>
+            )}
+
+            <details className="bill-trajectory-card bill-disclosure">
+              <summary>
+                <span>
+                  <strong>Projected bill over the cycle</strong>
+                  <small>Linear model · estimated elapsed use · savings from today</small>
+                </span>
+                <ChevronRight />
+              </summary>
+              <div className="bill-section-heading">
+                <div>
+                  <p className="bill-eyebrow">MONTH-END TRAJECTORY</p>
+                  <h2>Current pace and your plan</h2>
+                  <p>
+                    These lines model costs, not meter readings. Fixed charges are included from the
+                    start.
+                  </p>
+                </div>
+                <div className="bill-chart-legend" aria-label="Chart legend">
+                  <span>
+                    <i className="plan" /> Planned
+                  </span>
+                  <span>
+                    <i className="current" /> Current pace
+                  </span>
+                  <span>
+                    <i className="target" /> Target
+                  </span>
+                </div>
+              </div>
+              <TrajectoryChart
+                days={forecast.billingDays}
+                target={settings.target}
+                projected={forecast.projectedBill}
+                planned={forecast.plannedBill}
+                elapsedDays={forecast.daysElapsed}
+                fixed={billBreakdown(0, settings).total}
+              />
+              <div className="bill-chart-callout">
+                <TrendingDown />
+                <span>
+                  Estimated saving across the remaining {forecast.daysRemaining} days:{" "}
+                  <strong>
+                    {money(Math.max(0, forecast.projectedBill - forecast.plannedBill))}
+                  </strong>{" "}
+                  compared with the same usage continuing.
+                </span>
+              </div>
+            </details>
+          </>
+        )}
+        {view === "schedule" && (
+          <details
+            open
+            className="bill-ai-plan bill-disclosure"
+            aria-labelledby="bill-ai-plan-title"
+          >
+            <summary>
+              <span>
+                <strong>Optional daily schedule</strong>
+                <small>Generate personalised suggestions with your AI connection</small>
+              </span>
+              <ChevronRight />
+            </summary>
+            <div className="bill-ai-head">
+              <div className="bill-ai-mark" aria-hidden="true">
+                <Sparkles />
+              </div>
+              <div>
+                <p className="bill-eyebrow">OPTIONAL AI ASSISTANT</p>
+                <h2 id="bill-ai-plan-title">
+                  {aiPlan?.headline || "Turn this estimate into a daily routine."}
+                </h2>
+                <p>
+                  {aiPlan?.summary ||
+                    "Generate a dated, appliance-level plan from your target, tariff, billing cycle, and VOLTRA usage evidence."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="bill-ai-generate"
+                disabled={aiLoading || !forecast.hasUsageData || forecast.daysRemaining === 0}
+                onClick={() => void buildWithGroq()}
+              >
+                {aiLoading ? (
+                  <Loader2 className="animate-spin" />
+                ) : aiPlan ? (
+                  <RefreshCw />
+                ) : (
+                  <Sparkles />
+                )}
+                {aiLoading
+                  ? "Building every day…"
+                  : aiPlan
+                    ? "Regenerate plan"
+                    : "Generate schedule"}
+              </button>
+            </div>
+
+            {aiError && (
+              <div className="bill-ai-error" role="alert">
+                <TriangleAlert /> <span>{aiError}</span>
+              </div>
+            )}
+
+            {aiLoading ? (
+              <div className="bill-ai-building" role="status">
+                <span className="bill-ai-loader">
+                  <Sparkles />
+                  <i />
+                </span>
+                <div>
+                  <strong>Groq is allocating {forecast.billingDays} days</strong>
+                  <p>
+                    Balancing essential loads, flexible runtime, tariff, taxes, and the{" "}
+                    {money(settings.target)} ceiling.
+                  </p>
+                </div>
+              </div>
+            ) : aiPlan && activePlanDay ? (
+              <>
+                <div className="bill-ai-metrics">
+                  <span>
+                    <small>Planned bill</small>
+                    <strong>{money(forecast.plannedBill)}</strong>
+                  </span>
+                  <span>
+                    <small>Planned energy</small>
+                    <strong>{forecast.plannedKwh.toFixed(1)} kWh</strong>
+                  </span>
+                  <span>
+                    <small>Projected saving</small>
+                    <strong>
+                      {money(Math.max(0, forecast.projectedBill - forecast.plannedBill))}
+                    </strong>
+                  </span>
+                  <span>
+                    <small>Plan source</small>
+                    <strong>{aiPlan.source === "demo" ? "Demo evidence" : "Live history"}</strong>
+                  </span>
+                </div>
+
+                <div className="bill-week-strip" aria-label="Weekly plan summary">
+                  {aiPlan.weeks.map((week) => (
+                    <button
+                      type="button"
+                      key={week.week}
+                      className={cn(
+                        selectedPlanDate >= week.startDate &&
+                          selectedPlanDate <= week.endDate &&
+                          "active",
+                      )}
+                      onClick={() => setSelectedPlanDate(week.startDate)}
+                    >
+                      <span>WEEK {week.week}</span>
+                      <strong>{week.budgetKwh.toFixed(1)} kWh</strong>
+                      <small>
+                        {planDate(week.startDate, { day: "numeric", month: "short" })}–
+                        {planDate(week.endDate, { day: "numeric", month: "short" })}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="bill-calendar-strip" aria-label="Select a day in the billing plan">
+                  {aiPlan.days.map((day) => (
+                    <button
+                      type="button"
+                      key={day.date}
+                      className={cn(day.date === activePlanDay.date && "active")}
+                      onClick={() => setSelectedPlanDate(day.date)}
+                      aria-pressed={day.date === activePlanDay.date}
+                    >
+                      <span>{planDate(day.date, { weekday: "short" })}</span>
+                      <strong>{planDate(day.date, { day: "2-digit" })}</strong>
+                      <small>{day.budgetKwh.toFixed(1)} kWh</small>
+                    </button>
+                  ))}
+                </div>
+
+                <article className="bill-day-card">
+                  <div className="bill-day-date">
+                    <CalendarCheck2 />
+                    <div>
+                      <span>
+                        {planDate(activePlanDay.date, {
+                          weekday: "long",
+                          day: "numeric",
+                          month: "long",
+                        })}
+                      </span>
+                      <h3>{activePlanDay.focus}</h3>
+                    </div>
+                    <div className="bill-day-budget">
+                      <small>DAILY ENERGY</small>
+                      <strong>{activePlanDay.budgetKwh.toFixed(2)} kWh</strong>
+                      <span>≈ {money(activePlanDay.estimatedCostInr)}</span>
+                    </div>
+                  </div>
+                  <div className="bill-day-grid">
+                    <div className="bill-day-actions">
+                      <p className="bill-eyebrow">TODAY'S CHECKLIST</p>
+                      {activePlanDay.actions.map((action) => (
+                        <div key={action}>
+                          <Check />
+                          <span>{action}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="bill-day-targets">
+                      <p className="bill-eyebrow">APPLIANCE WINDOWS</p>
+                      {activePlanDay.loadTargets.length ? (
+                        activePlanDay.loadTargets.map((target) => (
+                          <div key={target.loadId}>
+                            <span className="bill-target-icon">
+                              {categoryIcon(target.category as ApplianceCategory)}
+                            </span>
+                            <span>
+                              <strong>{target.name}</strong>
+                              <small>{target.note}</small>
+                            </span>
+                            <span className="bill-target-time">
+                              <b>{target.hours.toFixed(1)} h</b>
+                              <small>{target.timeWindow}</small>
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="bill-no-targets">
+                          <Info /> No special appliance window today; follow the checklist and daily
+                          envelope.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+
+                <div className="bill-priority-row">
+                  {aiPlan.priorities.map((priority, index) => (
+                    <span key={priority}>
+                      <b>{String(index + 1).padStart(2, "0")}</b>
+                      {priority}
+                    </span>
+                  ))}
+                </div>
+                <p className="bill-ai-footnote">
+                  Generated by {aiPlan.provider} · Cost remains an estimate; your utility meter and
+                  tariff bill are authoritative.
+                </p>
+              </>
+            ) : (
+              <div className="bill-ai-empty">
+                <div>
+                  <CalendarCheck2 />
+                </div>
+                <strong>Create an appliance schedule</strong>
+                <p>
+                  Get daily suggestions based on your appliances and remaining budget. An AI
+                  connection in Settings is required. This does not switch appliances automatically.
+                </p>
+              </div>
+            )}
+          </details>
+        )}
       </main>
 
       {setupOpen && (
@@ -818,11 +916,12 @@ function BillPlanWorkspace() {
               </label>
             </div>
             <div className="bill-form-note">
-              <Info /> Use the rate on your latest utility bill. Slab tariffs can be represented
-              with their effective average rate.
+              <Info /> Flat-rate estimate: (kWh × rate + fixed charges) × (1 + tax %). Enter values
+              from your utility bill. Slabs, time-of-use rates, fuel surcharges, subsidies, arrears,
+              and utility-specific tax rules are not calculated here.
             </div>
             <button type="button" className="bill-primary-button" onClick={saveGoal}>
-              Build my plan <ArrowRight />
+              Save bill settings <ArrowRight />
             </button>
           </section>
         </div>
@@ -941,13 +1040,13 @@ function BillPlanWorkspace() {
               />
               <span>
                 <strong>Treat as essential</strong>
-                <small>The planner will preserve at least 95% of its expected use.</small>
+                <small>The planner preserves all of its baseline use.</small>
               </span>
               <Check />
             </label>
             <div className="bill-form-note">
-              <Info /> This estimate is used only after you save it. You can remove it from the plan
-              at any time.
+              <Info /> Add only appliances outside a monitored circuit. Enter average operating
+              watts; nameplate watts can overstate cycling appliances such as refrigerators.
             </div>
             <button type="button" className="bill-primary-button" onClick={addAppliance}>
               Add to household plan <Plus />
@@ -959,52 +1058,115 @@ function BillPlanWorkspace() {
   );
 }
 
-function BudgetRing({ value, warning }: { value: number; warning: boolean }) {
-  const radius = 78;
-  const circumference = 2 * Math.PI * radius;
-  const dash = Math.min(1, value) * circumference;
-  return (
-    <svg
-      className="bill-ring"
-      viewBox="0 0 184 184"
-      role="img"
-      aria-label={`${Math.round(value * 100)} percent of target`}
-    >
-      <circle className="bill-ring-track" cx="92" cy="92" r={radius} />
-      <circle
-        className={cn("bill-ring-progress", warning && "warning")}
-        cx="92"
-        cy="92"
-        r={radius}
-        strokeDasharray={`${dash} ${circumference}`}
-      />
-      <circle className="bill-ring-dot" cx="92" cy="14" r="4" />
-    </svg>
-  );
-}
-
-function StatCard({
-  icon,
-  label,
-  value,
-  note,
-  tone,
+function BillDetails({
+  settings,
+  forecast,
+  source,
 }: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  note: string;
-  tone: string;
+  settings: BillPlanSettings;
+  forecast: BillForecast;
+  source: UsageSource;
 }) {
+  const breakdown = billBreakdown(forecast.plannedKwh, settings);
+  const baselineDaily = forecast.projectedKwh / forecast.billingDays;
+  const scenario = (factor: number) =>
+    billBreakdown(forecast.elapsedKwh + baselineDaily * factor * forecast.daysRemaining, settings)
+      .total;
   return (
-    <article className={`bill-stat bill-stat-${tone}`}>
-      <div className="bill-stat-icon">{icon}</div>
-      <div>
-        <span>{label}</span>
-        <strong>{value}</strong>
-        <small>{note}</small>
+    <details open className="bill-disclosure bill-explanation">
+      <summary>
+        <span>
+          <strong>Bill breakdown & what-if scenarios</strong>
+          <small>Check the arithmetic, assumptions, and budget limits</small>
+        </span>
+        <ChevronRight />
+      </summary>
+      <div className="bill-explanation-grid">
+        <section>
+          <p className="bill-eyebrow">YOUR ESTIMATED BILL</p>
+          <dl className="bill-breakdown">
+            <div>
+              <dt>
+                Energy · {forecast.plannedKwh.toFixed(3)} kWh × ₹{settings.tariffRate.toFixed(2)}
+              </dt>
+              <dd>{moneyExact(breakdown.energy)}</dd>
+            </div>
+            <div>
+              <dt>Fixed charges</dt>
+              <dd>{moneyExact(breakdown.fixed)}</dd>
+            </div>
+            <div>
+              <dt>Tax / duty · {settings.taxPercent}% of energy + fixed</dt>
+              <dd>{moneyExact(breakdown.tax)}</dd>
+            </div>
+            <div className="bill-breakdown-total">
+              <dt>Estimated total</dt>
+              <dd>{moneyExact(breakdown.total)}</dd>
+            </div>
+          </dl>
+          <p className="bill-method">
+            Energy budget = max(0, (target ÷ (1 + tax / 100) − fixed) ÷ rate):{" "}
+            <strong>{forecast.energyBudgetKwh.toFixed(3)} kWh</strong>.
+          </p>
+          <p className="bill-method">
+            Elapsed use is modelled at the current daily average:{" "}
+            <strong>{forecast.elapsedKwh.toFixed(3)} kWh</strong> across {forecast.daysElapsed}{" "}
+            completed days. The remaining allowance applies to {forecast.daysRemaining} days,
+            including today. This is not a meter-to-date bill.
+          </p>
+        </section>
+        <section>
+          <p className="bill-eyebrow">SAME TARIFF · CHANGES FROM TODAY</p>
+          <div className="bill-scenarios">
+            {[
+              ["Current routine", forecast.projectedBill, "Current daily average continues."],
+              [
+                "Follow this plan",
+                forecast.plannedBill,
+                "Flexible use reduced; essential use retained.",
+              ],
+              ["20% more use", scenario(1.2), "Higher demand on the remaining days."],
+              ["20% less use", scenario(0.8), "Illustration only; may reduce essential use."],
+              ["Planning floor", forecast.minimumBill, "Maximum suggested flexible reductions."],
+            ].map(([name, amount, note]) => (
+              <div key={String(name)}>
+                <span>
+                  <strong>{name}</strong>
+                  <small>{note}</small>
+                </span>
+                <b>{moneyExact(Number(amount))}</b>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
-    </article>
+      <div className="bill-assumptions">
+        {settings.tariffNote && (
+          <p>
+            <strong>Tariff source.</strong> {settings.tariffNote}
+          </p>
+        )}
+        <p>
+          <strong>{source === "demo" ? "Seeded demonstration." : "Usage-based estimate."}</strong>{" "}
+          Costs cover only the listed loads. This is a flat effective tariff model, not a utility
+          invoice; slabs, time-of-use pricing, fuel adjustments, subsidies and arrears are excluded.
+          Compare rates and tax rules with your bill.
+        </p>
+        <p>
+          <strong>How reductions work.</strong> Essential loads and refrigerators retain 100% of
+          baseline use. Flexible reductions are shared proportionally, capped at 45% for AC, 40% for
+          heating, 32% for washing, 25% for lighting/pumps, 20% for fans, 12% for mixed circuits and
+          18% for other loads. These are planning assumptions, not measured efficiency gains.
+          Runtime assumes average power stays constant.
+        </p>
+        <p>
+          <strong>Budget limits.</strong> A target below fixed charges cannot be reached by reducing
+          energy. A target below the planning floor needs a revised budget or different assumptions.
+          A completed cycle receives no retrospective savings. Zero or missing history needs more
+          readings before it supports a forecast.
+        </p>
+      </div>
+    </details>
   );
 }
 
@@ -1013,11 +1175,15 @@ function TrajectoryChart({
   target,
   projected,
   planned,
+  elapsedDays,
+  fixed,
 }: {
   days: number;
   target: number;
   projected: number;
   planned: number;
+  elapsedDays: number;
+  fixed: number;
 }) {
   const width = 900;
   const height = 270;
@@ -1025,12 +1191,19 @@ function TrajectoryChart({
   const padY = 22;
   const maximum = Math.max(target, projected, planned, 1) * 1.12;
   const y = (value: number) => height - padY - (value / maximum) * (height - padY * 2);
+  const elapsedFraction = elapsedDays / days;
+  const elapsedCost = fixed + (projected - fixed) * elapsedFraction;
   const points = (end: number) =>
-    Array.from({ length: 13 }, (_, index) => {
-      const fraction = index / 12;
-      const curve = fraction < 0.15 ? fraction * 0.86 : fraction * (0.92 + fraction * 0.08);
-      return `${padX + fraction * (width - padX * 2)},${y(end * curve)}`;
-    }).join(" ");
+    [0, elapsedFraction, 1]
+      .map((fraction) => {
+        const value =
+          fraction <= elapsedFraction
+            ? fixed + (projected - fixed) * fraction
+            : elapsedCost +
+              ((end - elapsedCost) * (fraction - elapsedFraction)) / (1 - elapsedFraction);
+        return `${padX + fraction * (width - padX * 2)},${y(value)}`;
+      })
+      .join(" ");
   return (
     <div className="bill-chart-scroll">
       <svg
@@ -1110,88 +1283,97 @@ function categoryIcon(category: ApplianceCategory) {
 
 function LoadRow({
   load,
-  index,
-  maxCost,
+  settings,
+  source,
   expanded,
   onToggle,
   onRemove,
 }: {
   load: LoadPlan;
-  index: number;
-  maxCost: number;
+  settings: BillPlanSettings;
+  source: UsageSource;
   expanded: boolean;
   onToggle: () => void;
   onRemove?: () => void;
 }) {
-  const impact = Math.max(4, (load.monthlyCost / maxCost) * 100);
+  const energy = Math.max(0, load.monthlyKwh - load.reductionKwh);
+  const awaiting = load.monitored && load.dailyKwh === 0 && load.coverageDays === 0;
   return (
-    <article
-      className={cn("bill-load-row", expanded && "expanded")}
-      style={{ "--bill-index": index } as CSSProperties}
-    >
-      <button type="button" className="bill-load-main" onClick={onToggle} aria-expanded={expanded}>
-        <span className="bill-load-icon">{categoryIcon(load.category)}</span>
-        <span className="bill-load-name">
-          <strong>{load.name}</strong>
-          <small>
-            {load.monitored ? "Detected circuit" : "Added estimate"} ·{" "}
-            {categoryLabels[load.category]}
-          </small>
+    <article className={cn("bill-appliance-card", expanded && "expanded")}>
+      <div className="bill-appliance-top">
+        <span className="bill-appliance-icon">{categoryIcon(load.category)}</span>
+        <div>
+          <h3>{load.name}</h3>
+          <p>
+            {source === "demo" && load.monitored
+              ? "Simulated appliance"
+              : load.monitored
+                ? "Sensor history"
+                : "Manual estimate"}
+            {load.essential && " · Essential"}
+          </p>
+        </div>
+        <span className="bill-appliance-price">
+          <strong>{awaiting ? "—" : moneyExact(energy * settings.tariffRate)}</strong>
+          <small>energy this period</small>
         </span>
-        <span className="bill-load-impact">
-          <i>
-            <b style={{ width: `${impact}%` }} />
-          </i>
-          <small>{money(load.monthlyCost)}/cycle</small>
-        </span>
-        <span className={cn("bill-load-status", `is-${load.status}`)}>
-          {load.status === "on-track" ? (
-            <Check />
-          ) : load.status === "adjust" ? (
-            <TrendingDown />
-          ) : (
-            <Info />
-          )}
-          {load.status === "on-track"
-            ? "On track"
-            : load.status === "adjust"
-              ? "Adjust"
-              : "Protected"}
-        </span>
-        <ChevronRight className="bill-load-chevron" />
-      </button>
+      </div>
+      <dl className="bill-appliance-facts">
+        <div>
+          <dt>Typical use</dt>
+          <dd>{awaiting ? "—" : `${load.hoursPerDay.toFixed(1)} h / day`}</dd>
+        </div>
+        <div>
+          <dt>Daily energy</dt>
+          <dd>{awaiting ? "—" : `${load.dailyKwh.toFixed(2)} units`}</dd>
+        </div>
+        <div>
+          <dt>Planned this period</dt>
+          <dd>{awaiting ? "—" : `${energy.toFixed(2)} units`}</dd>
+        </div>
+      </dl>
+      <div className="bill-appliance-action">
+        <p>
+          {awaiting
+            ? "Waiting for enough usage history."
+            : load.essential
+              ? "Keep this appliance powered. Essential use is preserved."
+              : load.reductionKwh > 0.01
+                ? `Aim for ${load.recommendedHoursPerDay.toFixed(1)} h/day from today to reduce the bill.`
+                : "Your current routine fits this plan."}
+        </p>
+        <button type="button" onClick={onToggle} aria-expanded={expanded}>
+          Details <ChevronRight size={15} />
+        </button>
+      </div>
       {expanded && (
-        <div className="bill-load-detail">
-          <div className="bill-instruction">
-            <CheckCircle2 />
+        <div className="bill-appliance-detail">
+          <p>
+            <strong>Cost calculation</strong> {energy.toFixed(3)} units × ₹
+            {settings.tariffRate.toFixed(2)} = {moneyExact(energy * settings.tariffRate)}. Fixed
+            charges and tax are shown once in the bill summary.
+          </p>
+          <p>
+            <strong>Usage evidence</strong>{" "}
+            {source === "demo"
+              ? "Simulated history for illustration."
+              : load.confidence === "measured"
+                ? `${load.coverageDays} days of recorded history.`
+                : "Estimated from available usage; not a verified meter total."}{" "}
+            Runtime is active operating time; cycling appliances may stay powered longer.
+          </p>
+          <p>
+            <strong>Daily plan</strong> {load.instruction}
+          </p>
+          {load.reductionKwh > 0.01 && (
             <p>
-              <span>Recommended action</span>
-              <strong>{load.instruction}</strong>
+              Estimated saving from today: {moneyExact(load.reductionKwh * settings.tariffRate)} in
+              energy charges. Completed days remain unchanged.
             </p>
-          </div>
-          <div className="bill-load-numbers">
-            <span>
-              <small>Current estimate</small>
-              <b>{load.dailyKwh.toFixed(2)} kWh/day</b>
-            </span>
-            <span>
-              <small>Planned use</small>
-              <b>{load.recommendedDailyKwh.toFixed(2)} kWh/day</b>
-            </span>
-            <span>
-              <small>Plan confidence</small>
-              <b>
-                {load.confidence === "measured"
-                  ? `${load.coverageDays} measured days`
-                  : load.confidence === "learning"
-                    ? "Still learning"
-                    : "User estimate"}
-              </b>
-            </span>
-          </div>
+          )}
           {onRemove && (
             <button type="button" className="bill-remove" onClick={onRemove}>
-              <Trash2 /> Remove this estimate
+              <Trash2 /> Remove appliance
             </button>
           )}
         </div>

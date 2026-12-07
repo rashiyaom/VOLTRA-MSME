@@ -377,6 +377,13 @@ function LiveStreamPage() {
 
   // ── LIVE FORMULA DERIVATIONS STRICTLY TIED TO CIRCUIT BREAKERS ──
   const circuits = liveReading.circuits || [];
+  const signalChannels = useMemo(() => SIGNAL_CHANNELS.flatMap(channel => {
+    const match = channel.key.match(/^load(\d)$/);
+    if (!match) return [channel];
+    const circuit = liveReading.circuits.find(c => c.id === `c${match[1]}`);
+    return circuit ? [{ ...channel, label: `${circuit.name} (A)`, shortLabel: circuit.name }] : [];
+  }), [liveReading.circuits]);
+
   const c1 = circuits.find((c) => c.id === "c1") || circuits[0];
   const c2 = circuits.find((c) => c.id === "c2") || circuits[1];
   const c3 = circuits.find((c) => c.id === "c3") || circuits[2];
@@ -542,16 +549,16 @@ function LiveStreamPage() {
   };
 
   const activeLeftChannels = useMemo(() => {
-    return SIGNAL_CHANNELS.filter(
+    return signalChannels.filter(
       (ch) => selectedChannels.has(ch.key) && ch.axisSide === "left"
     );
-  }, [selectedChannels]);
+  }, [selectedChannels, signalChannels]);
 
   const activeRightChannels = useMemo(() => {
-    return SIGNAL_CHANNELS.filter(
+    return signalChannels.filter(
       (ch) => selectedChannels.has(ch.key) && ch.axisSide === "right"
     );
-  }, [selectedChannels]);
+  }, [selectedChannels, signalChannels]);
 
   const hasLeftAxis = activeLeftChannels.length > 0;
   const hasRightAxis = activeRightChannels.length > 0;
@@ -845,7 +852,7 @@ function LiveStreamPage() {
             {/* Channel Toggle Pills */}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] font-mono text-muted-foreground uppercase mr-1">Signals:</span>
-              {SIGNAL_CHANNELS.map((ch) => {
+              {signalChannels.map((ch) => {
                 const isSelected = selectedChannels.has(ch.key);
                 let liveVal = "";
                 if (ch.key === "voltage") liveVal = `${curVoltage.toFixed(1)}V`;
@@ -914,7 +921,7 @@ function LiveStreamPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedChannels(new Set(SIGNAL_CHANNELS.map((c) => c.key)))}
+                onClick={() => setSelectedChannels(new Set(signalChannels.map((c) => c.key)))}
                 className="px-2 py-1 rounded text-[11px] font-mono font-medium text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-all border border-border cursor-pointer"
               >
                 All Signals
@@ -935,7 +942,7 @@ function LiveStreamPage() {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={historyBuffer} margin={{ top: 10, right: 15, left: -10, bottom: 0 }}>
                 <defs>
-                  {SIGNAL_CHANNELS.map((ch) => (
+                  {signalChannels.map((ch) => (
                     <linearGradient key={ch.gradientId} id={ch.gradientId} x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor={ch.color} stopOpacity={0.35} />
                       <stop offset="100%" stopColor={ch.color} stopOpacity={0.0} />
@@ -1057,7 +1064,7 @@ function LiveStreamPage() {
           <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.03] p-3.5 backdrop-blur-md">
             <div className="flex items-center justify-between text-muted-foreground mb-1">
               <span className="text-[10px] font-mono uppercase font-bold text-cyan-600 dark:text-cyan-400">
-                Load 1 (CT 1 / Breaker 1)
+                {c1?.name || "Circuit 1"}
               </span>
               <Zap className="size-3.5 text-cyan-500" />
             </div>
@@ -1076,7 +1083,7 @@ function LiveStreamPage() {
           <div className="rounded-xl border border-orange-500/20 bg-orange-500/[0.03] p-3.5 backdrop-blur-md">
             <div className="flex items-center justify-between text-muted-foreground mb-1">
               <span className="text-[10px] font-mono uppercase font-bold text-orange-600 dark:text-orange-400">
-                Load 2 (CT 2 / Breaker 2)
+                {c2?.name || "Circuit 2"}
               </span>
               <Zap className="size-3.5 text-orange-500" />
             </div>
@@ -1187,7 +1194,7 @@ function LiveStreamPage() {
                     toast.info("Overload test spike cleared");
                   } else {
                     triggerTestSpike();
-                    toast.warning("Injected load spike on Load 1 (c1)");
+                    toast.warning(`Injected load spike on ${c1?.name || "Circuit 1"}`);
                   }
                 }}
                 className={cn(

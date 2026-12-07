@@ -1,3 +1,5 @@
+import { accountStorageKey, readAccountWorkspace, initializeAccountWorkspace } from "@/lib/accountWorkspace";
+import { readBlynkToken, readBlynkServer } from "@/lib/blynkSettings";
 /**
  * useVoltricsStore.ts
  * Global Reactive Telemetry Store, Hardware Pipeline & Overload Guardian for Voltrics.
@@ -154,13 +156,23 @@ class VoltricsStoreCore {
 
   constructor() {
     if (typeof window !== 'undefined') {
+      initializeAccountWorkspace();
+      this.configureExample();
+      window.addEventListener('voltra-auth-change', () => {
+        this.stopHardwareStreams();
+        usageHistory.resetInterval();
+        this.configureExample();
+        this.state.tariffRate = Number(localStorage.getItem(accountStorageKey('voltrics-utility-rate'))) || 7.5;
+        this.state.recentHistory = [];
+        this.setOperatingMode('SIMULATED');
+      });
       // Load saved settings if any
       const savedIp = localStorage.getItem('voltrics_esp32_base_url');
       if (savedIp) {
         this.state.deviceMetadata.ip = savedIp;
       }
 
-      const savedRate = localStorage.getItem('voltrics-utility-rate');
+      const savedRate = localStorage.getItem(accountStorageKey('voltrics-utility-rate'));
       if (savedRate) {
         this.state.tariffRate = parseFloat(savedRate);
       }
@@ -181,6 +193,11 @@ class VoltricsStoreCore {
         this.initSimulation();
       }
     }
+  }
+
+  private configureExample(): void {
+    const workspace = readAccountWorkspace();
+    voltricsSimulator.configureDevices(workspace?.devices);
   }
 
   public getState(): VoltricsState {
@@ -204,6 +221,12 @@ class VoltricsStoreCore {
    * Process an incoming telemetry snapshot from any transport
    */
   public ingestTelemetry(snapshot: TelemetrySnapshot): void {
+    const source = this.state.operatingMode === 'SIMULATED' ? 'demo' : 'hardware';
+    const labels = readUsagePreferences(source).circuits;
+    snapshot = { ...snapshot, circuits: snapshot.circuits.map(circuit => ({
+      ...circuit, name: labels[circuit.id]?.name?.trim() || circuit.name,
+    })) };
+
     let usageSource: 'demo' | 'hardware' | null = null;
     if (this.state.operatingMode === 'SIMULATED') {
       usageSource = 'demo';
@@ -844,7 +867,7 @@ class VoltricsStoreCore {
       tariffCurrency: currency,
     };
     if (typeof window !== 'undefined') {
-      localStorage.setItem('voltrics-utility-rate', rate.toString());
+      localStorage.setItem(accountStorageKey('voltrics-utility-rate'), rate.toString());
       localStorage.setItem('voltrics-tariff-currency', currency);
     }
     voltricsStorage.saveTariffConfig({
@@ -868,8 +891,8 @@ class VoltricsStoreCore {
     this.emit();
 
     try {
-      if (token.trim()) {
-        blynkApi.setActiveToken(token);
+      if (token.trim() || readBlynkToken()) {
+        blynkApi.setActiveToken(token.trim() || readBlynkToken());
       } else if (!blynkApi.hasActiveToken()) {
         throw new Error('Enter the Blynk device auth token in Settings.');
       }
@@ -879,16 +902,20 @@ class VoltricsStoreCore {
         throw new Error('ESP32 device is OFFLINE on Blynk Cloud. Ensure your ESP32 board is powered on, flashed with Blynk firmware, and connected to Wi-Fi.');
       }
 
+      const firstReading = await blynkApi.fetchTelemetry();
+      if (!firstReading) throw new Error('Blynk is online but its voltage/current datastreams could not be read. Check V0, V1 and V2.');
       this.state = {
         ...this.state,
+        recentHistory: [],
+        liveReading: DISCONNECTED_SNAPSHOT,
         operatingMode: 'REALTIME',
         connectionState: 'CONNECTED_BLYNK',
         connectionType: 'BLYNK_CLOUD',
         deviceMetadata: {
           ...this.state.deviceMetadata,
           bleName: 'ESP32 Blynk Cloud',
-          firmware: 'Blynk IoT v1.3.0',
-          ip: 'https://blynk.cloud',
+          firmware: 'Blynk (version not reported)',
+          ip: readBlynkServer(),
         },
       };
       if (typeof window !== 'undefined') {
@@ -898,7 +925,11 @@ class VoltricsStoreCore {
 
       blynkApi.startPolling((snapshot) => {
         this.ingestTelemetry(snapshot);
-      }, undefined, 2000);
+      }, undefined, 2000, (online) => {
+        this.state = { ...this.state, connectionState: online ? 'CONNECTED_BLYNK' : 'DISCONNECTED', connectionType: online ? 'BLYNK_CLOUD' : 'NONE', ...(online ? {} : { liveReading: DISCONNECTED_SNAPSHOT }) };
+        if (!online) usageHistory.resetInterval();
+        this.emit();
+      });
 
       return true;
     } catch (e) {

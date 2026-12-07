@@ -4,9 +4,11 @@
  * Manages VOLTRA household and smart-panel account sessions.
  */
 
+import { initializeAccountWorkspace, type AccountWorkspace } from "./accountWorkspace";
 import { readApiBase } from "@/lib/apiSettings";
 
 export interface OperatorProfile {
+  workspace?: AccountWorkspace | null;
   name: string;
   email: string;
   role: string;
@@ -128,6 +130,7 @@ export const authSession = {
       signedInAt: new Date().toISOString(),
     };
     localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify(session));
+    initializeAccountWorkspace();
     window.dispatchEvent(new CustomEvent("voltra-auth-change", { detail: session }));
   },
 

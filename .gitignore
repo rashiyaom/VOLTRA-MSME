@@ -29,3 +29,8 @@ screenshots/
 
 # Local generated Android artifacts
 src/frontend/android/app/build/
+
+# Local account database and SQLite journals
+src/backend/.local/
+*.sqlite3
+*.sqlite3-*

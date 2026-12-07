@@ -1,0 +1,225 @@
+/* Focused settings using the home page's type, imagery and green accent. */
+.settings-page {
+  padding-top: 30px;
+}
+.settings-page .workspace-wrap {
+  max-width: 1180px;
+}
+.settings-heading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 185px;
+  padding: 30px 34px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+}
+.settings-heading::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 48%;
+  z-index: -2;
+  background: url("/assets/cinematic/last-frame.webp") center 65% / cover;
+  opacity: 0.24;
+}
+.settings-heading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, var(--card) 35%, transparent 100%);
+}
+.settings-heading h1 {
+  font-size: clamp(30px, 3.5vw, 44px);
+  margin: 10px 0;
+}
+.settings-heading .workspace-eyebrow {
+  color: var(--primary);
+}
+.settings-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  margin-bottom: 26px;
+}
+.settings-overview > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 20px;
+  min-width: 0;
+}
+.settings-overview > div + div {
+  border-left: 1px solid var(--border);
+}
+.settings-overview > div > svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.settings-overview span {
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.settings-overview strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 4px;
+  color: var(--foreground);
+}
+.settings-page .settings-layout {
+  grid-template-columns: 205px minmax(0, 1fr);
+  gap: 25px;
+}
+.settings-page .settings-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+}
+.settings-tabs > button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 14px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  text-align: left;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.settings-tabs > button:hover {
+  background: var(--muted);
+}
+.settings-tabs > button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 25%, var(--border));
+  color: var(--foreground);
+}
+.settings-tabs > button[aria-selected="true"] > svg:first-child {
+  color: var(--primary);
+}
+.settings-tabs > button > span {
+  flex: 1;
+}
+.settings-tabs strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+}
+.settings-tabs small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.settings-tabs > button > svg {
+  flex-shrink: 0;
+}
+.settings-page .workspace-panel {
+  padding: 23px;
+  margin-bottom: 15px;
+  border-radius: 14px;
+}
+.settings-page .workspace-section-heading {
+  margin-bottom: 18px;
+}
+.settings-page .workspace-section-number {
+  display: none;
+}
+.settings-page .workspace-section-heading h2 {
+  font-size: 19px;
+}
+.settings-page .mode-option {
+  padding: 14px 16px;
+}
+.settings-page .mode-option-top {
+  margin-bottom: 8px;
+}
+.settings-page .mode-option strong {
+  font-size: 13px;
+}
+.settings-page .mode-option p {
+  margin-top: 5px;
+  font-size: 11px;
+}
+.settings-page .mode-option-detail {
+  margin-top: 8px;
+  font-size: 10px;
+}
+.settings-page .connection-picker > button {
+  border-radius: 9px;
+  padding: 12px;
+}
+.settings-page .connection-picker > button.selected {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+  box-shadow: none;
+}
+.settings-page .connection-picker > button.selected > svg {
+  color: var(--primary);
+}
+.settings-page .workspace-endnote {
+  margin-top: 18px;
+}
+.settings-page .groq-settings-panel::before {
+  display: none;
+}
+.settings-page [role="tabpanel"][hidden] {
+  display: none;
+}
+@media (max-width: 760px) {
+  .settings-page .settings-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .settings-heading {
+    min-height: 180px;
+    padding: 24px;
+    gap: 14px;
+  }
+  .settings-heading > div > p:last-child {
+    line-height: 1.6;
+  }
+  .settings-overview > div {
+    padding: 13px 10px;
+    align-items: flex-start;
+    gap: 7px;
+  }
+  .settings-overview > div > svg {
+    display: none;
+  }
+  .settings-overview strong {
+    font-size: 11px;
+  }
+  .settings-page .settings-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .settings-tabs > button {
+    justify-content: center;
+    padding: 12px 6px;
+    gap: 6px;
+    text-align: center;
+  }
+  .settings-tabs > button > span {
+    flex: unset;
+  }
+  .settings-tabs strong {
+    font-size: 11px;
+  }
+  .settings-tabs small,
+  .settings-tabs > button > svg:last-child {
+    display: none;
+  }
+  .settings-page .workspace-panel {
+    padding: 18px;
+  }
+}

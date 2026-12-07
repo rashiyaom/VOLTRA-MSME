@@ -1,3 +1,4 @@
+import type { ExampleDevice } from "@/lib/accountWorkspace";
 /**
  * simulator.ts
  * Deterministic, physics-modeled offline simulation engine for Voltrics.
@@ -73,6 +74,18 @@ export class VoltricsSimulator {
     },
   ];
 
+  private defaultCircuits = this.circuits.map(c => ({ ...c }));
+  private exampleDevices: ExampleDevice[] = [];
+
+  public configureDevices(devices?: ExampleDevice[]): void {
+    this.exampleDevices = devices || [];
+    this.circuits = devices?.length ? devices.map(d => ({
+      id: d.id, name: d.name, state: 'CLOSED', current: 0, rated: 16,
+      baseCurrent: d.watts / 230, variance: 0, powerFactor: 1,
+    })) : this.defaultCircuits.map(c => ({ ...c }));
+    this.clearOverloadSpike();
+  }
+
   /**
    * Generates a single deterministic snapshot frame
    */
@@ -83,7 +96,7 @@ export class VoltricsSimulator {
     // Realistic grid voltage sine wave modulation matching ESP32 hardware (~197.2V RMS)
     // with 2nd harmonic micro-noise (196.6V - 197.4V)
     const noiseV = Math.sin(t * 1.7) * 0.15;
-    const voltage_rms = Math.round((197.15 + 0.35 * Math.sin(t / 7) + 0.15 * Math.cos(t / 3) + noiseV) * 100) / 100;
+    const voltage_rms = Math.round(((this.exampleDevices.length ? 230 : 197.15) + 0.35 * Math.sin(t / 7) + 0.15 * Math.cos(t / 3) + noiseV) * 100) / 100;
 
     // Grid frequency fluctuation around 50.00 Hz (within statutory ±0.1 Hz)
     const frequency = Math.round((50.01 + 0.03 * Math.sin(t / 14) + 0.01 * Math.cos(t * 0.8)) * 100) / 100;
@@ -107,8 +120,11 @@ export class VoltricsSimulator {
       }
 
       const circuitNoise = Math.sin(t + parseInt(circuit.id.replace(/\D/g, '') || '1') * 7) * circuit.variance;
-      const rawCurrent = (circuit.baseCurrent + circuitNoise) * multiplier;
-      const current = Math.max(0.005, Math.round(rawCurrent * 1000) / 1000);
+      const example = this.exampleDevices.find(d => d.id === circuit.id);
+      const istMinute = (Math.floor(Date.now() / 60000) + 330) % 1440;
+      const active = !example || (circuit.id === 'c1' ? istMinute % 60 < 20 : circuit.id === 'c2' ? istMinute >= 1320 || istMinute < 240 : istMinute >= 1080);
+      const rawCurrent = active ? (example ? example.watts / voltage_rms : circuit.baseCurrent + circuitNoise) * multiplier : 0;
+      const current = Math.max(0, Math.round(rawCurrent * 1000) / 1000);
 
       return {
         id: circuit.id,
@@ -121,15 +137,15 @@ export class VoltricsSimulator {
 
     const load1 = computedCircuits[0]?.current ?? 0.029;
     const load2 = computedCircuits[1]?.current ?? 0.252;
-    const totalCurrent = Number((load1 + load2).toFixed(4));
+    const totalCurrent = Number(computedCircuits.reduce((sum, c) => sum + c.current, 0).toFixed(4));
 
     // Power factor: aggregate weighted (~0.98)
-    const power_factor = Math.round((0.98 + 0.01 * Math.cos(t / 11)) * 100) / 100;
+    const power_factor = this.exampleDevices.length ? 1 : Math.round((0.98 + 0.01 * Math.cos(t / 11)) * 100) / 100;
 
     // Active power per load
-    const power1 = Number((voltage_rms * load1).toFixed(2));
-    const power2 = Number((voltage_rms * load2).toFixed(2));
-    const active_power = Number((power1 + power2).toFixed(2));
+    const power1 = Number((voltage_rms * load1 * power_factor).toFixed(2));
+    const power2 = Number((voltage_rms * load2 * power_factor).toFixed(2));
+    const active_power = Number((voltage_rms * totalCurrent * power_factor).toFixed(2));
 
     // Apparent Power S = V * I (VA)
     const apparent_power = Number((voltage_rms * totalCurrent).toFixed(2));
@@ -145,6 +161,7 @@ export class VoltricsSimulator {
       apparent_power,
       power_factor,
       frequency,
+      power_mode: 'simulated',
       rawTime: timeStr,
       load1,
       load2,
@@ -159,7 +176,7 @@ export class VoltricsSimulator {
    */
   public start(intervalMs = 500, callback?: (data: TelemetrySnapshot) => void): void {
     if (callback) {
-      this.subscribe(callback);
+      this.listeners = [callback];
     }
 
     if (this.intervalTimer) return;

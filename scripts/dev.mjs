@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -11,7 +12,8 @@ const projectRoot = path.resolve(
 );
 const backendPort = Number(process.env.PORT || 8000);
 const frontendPort = Number(process.env.FRONTEND_PORT || 3000);
-const python = process.env.VOLTRA_PYTHON || "python3";
+const localPython = path.join(projectRoot, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+const python = process.env.VOLTRA_PYTHON || (existsSync(localPython) ? localPython : "python3");
 const children = new Map();
 let stopping = false;
 

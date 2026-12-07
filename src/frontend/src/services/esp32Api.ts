@@ -6,7 +6,7 @@
  */
 
 import { normalizeGatewayEndpoint } from './websiteLanGateway';
-import { readBlynkToken } from '@/lib/blynkSettings';
+import { readBlynkToken, readBlynkServer } from '@/lib/blynkSettings';
 
 export interface CircuitTelemetry {
   id: string;
@@ -186,7 +186,8 @@ export function rawReadingToTelemetrySnapshot(reading: RawEsp32Reading): Telemet
     current_rms: reading.totalCurrent,
     active_power: reading.totalPowerWatts,
     apparent_power: reading.totalPowerWatts > 0 ? Number((reading.voltage * reading.totalCurrent).toFixed(2)) : 0,
-    power_factor: 0.98,
+    power_factor: 1,
+    power_mode: 'estimated_assumed_pf',
     frequency: 50.0,
     rawTime: reading.timeStr,
     load1: reading.load1,
@@ -362,7 +363,7 @@ export function parseEsp32Payload(payload: any, tariffRate = 7.5): TelemetrySnap
       cost1: payload.cost1,
       cost2: payload.cost2,
       total_cost: payload.total_cost,
-      power_mode: payload.power_mode,
+      power_mode: payload.power_mode ?? (payload.power1 === undefined ? 'estimated_assumed_pf' : undefined),
       valid: payload.valid,
       circuits: payload.circuits || dynamicCircuits,
     };
@@ -404,91 +405,84 @@ export class BlynkApiClient {
     return resolved;
   }
 
-  public async isHardwareConnected(token?: string): Promise<boolean> {
-    try {
-      const resolvedToken = this.requireToken(token);
-      const res = await fetch(`https://blynk.cloud/external/api/isHardwareConnected?token=${encodeURIComponent(resolvedToken)}`);
-      if (!res.ok) return false;
-      const text = await res.text();
-      return text.trim().toLowerCase() === 'true';
-    } catch {
-      return false;
-    }
+  private pollGeneration = 0;
+
+  private request(path: string, token?: string, suffix = ''): Promise<Response> {
+    const resolved = this.requireToken(token);
+    return fetch(`${readBlynkServer()}/external/api/${path}?token=${encodeURIComponent(resolved)}${suffix}`, {
+      signal: AbortSignal.timeout(7000), cache: 'no-store',
+    });
   }
 
-  public async setVirtualPin(pin: string, value: any, token?: string): Promise<boolean> {
+  public async isHardwareConnected(token?: string): Promise<boolean> {
+    const res = await this.request('isHardwareConnected', token);
+    if (!res.ok) throw new Error(`Blynk connection check failed (HTTP ${res.status}). Check the saved token and server region.`);
+    const value = (await res.text()).trim().toLowerCase();
+    if (value !== 'true' && value !== 'false') throw new Error('Blynk returned an invalid connection status.');
+    return value === 'true';
+  }
+
+  public async setVirtualPin(pin: string, value: number, token?: string): Promise<boolean> {
+    const cleanPin = pin.toLowerCase().startsWith('v') ? pin.toLowerCase() : `v${pin}`;
+    if (!/^v[0-9]+$/.test(cleanPin) || !Number.isFinite(value)) return false;
     try {
-      const resolvedToken = this.requireToken(token);
-      const cleanPin = pin.toLowerCase().startsWith('v') ? pin.toLowerCase() : `v${pin}`;
-      const res = await fetch(`https://blynk.cloud/external/api/update?token=${encodeURIComponent(resolvedToken)}&${cleanPin}=${encodeURIComponent(value)}`);
-      return res.ok;
-    } catch {
-      return false;
-    }
+      return (await this.request('update', token, `&${cleanPin}=${encodeURIComponent(value)}`)).ok;
+    } catch { return false; }
   }
 
   public async fetchTelemetry(token?: string): Promise<{
-    voltage: number;
-    current: number;
-    load2?: number;
-    relay1?: number;
-    relay2?: number;
+    voltage: number; current: number; load2?: number; relay1?: number; relay2?: number;
   } | null> {
     try {
-      const resolvedToken = this.requireToken(token);
-      const res = await fetch(`https://blynk.cloud/external/api/get?token=${encodeURIComponent(resolvedToken)}&v0&v1&v2&v3&v4`);
-      if (!res.ok) {
-        // Older templates may expose telemetry only. Relay controls require V3 and V4.
-        const resBasic = await fetch(`https://blynk.cloud/external/api/get?token=${encodeURIComponent(resolvedToken)}&v0&v1&v2`);
-        if (!resBasic.ok) return null;
-        const dataBasic = await resBasic.json();
-        const current = typeof dataBasic.v0 === 'number' ? dataBasic.v0 : parseFloat(dataBasic.v0 || '0');
-        const voltage = typeof dataBasic.v1 === 'number' ? dataBasic.v1 : parseFloat(dataBasic.v1 || '0');
-        return { voltage, current };
-      }
+      let res = await this.request('get', token, '&v0&v1&v2&v3&v4');
+      // Keep BOTH CT channels when older firmware lacks relay feedback.
+      if (!res.ok) res = await this.request('get', token, '&v0&v1&v2');
+      if (!res.ok) res = await this.request('get', token, '&v0&v1');
+      if (!res.ok) return null;
       const data = await res.json();
-      const current = typeof data.v0 === 'number' ? data.v0 : parseFloat(data.v0 || '0');
-      const voltage = typeof data.v1 === 'number' ? data.v1 : parseFloat(data.v1 || '0');
-      const hasV2 = data.v2 !== undefined && data.v2 !== null && data.v2 !== '';
-      const load2 = hasV2 ? (typeof data.v2 === 'number' ? data.v2 : parseFloat(data.v2)) : undefined;
-      const relay1 = data.v3 !== undefined && data.v3 !== null && data.v3 !== '' ? Number(data.v3) : undefined;
-      const relay2 = data.v4 !== undefined && data.v4 !== null && data.v4 !== '' ? Number(data.v4) : undefined;
-      return { voltage, current, load2, relay1, relay2 };
-    } catch {
-      return null;
-    }
+      const number = (value: unknown): number | undefined => {
+        const raw = Array.isArray(value) ? value[0] : value;
+        if (raw === undefined || raw === null || raw === '') return undefined;
+        const parsed = Number(raw);
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+      };
+      const current = number(data.v0), voltage = number(data.v1);
+      if (current === undefined || voltage === undefined) return null;
+      return { voltage, current, load2: number(data.v2), relay1: number(data.v3), relay2: number(data.v4) };
+    } catch { return null; }
   }
 
   public startPolling(
     onReading: (snapshot: TelemetrySnapshot) => void,
     token?: string,
-    intervalMs = 2000
+    intervalMs = 2000,
+    onStatus?: (online: boolean) => void,
   ): void {
     this.stopPolling();
     this.isPolling = true;
-
+    const generation = this.pollGeneration;
     const tick = async () => {
-      const data = await this.fetchTelemetry(token);
-      if (data) {
-        const payloadObj: any = {
-          v0: data.current,
-          v1: data.voltage,
-        };
-        if (data.load2 !== undefined) {
-          payloadObj.v2 = data.load2;
-        }
-        if (data.relay1 !== undefined) payloadObj.v3 = data.relay1;
-        if (data.relay2 !== undefined) payloadObj.v4 = data.relay2;
-        const snap = parseEsp32Payload(payloadObj);
-        if (snap) onReading(snap);
+      try {
+        // Stored datastream values can survive an unplugged ESP32. Check online first.
+        const online = await this.isHardwareConnected(token);
+        const data = online ? await this.fetchTelemetry(token) : null;
+        if (!this.isPolling || generation !== this.pollGeneration) return;
+        if (data) {
+          const snapshot = parseEsp32Payload({ v0: data.current, v1: data.voltage, v2: data.load2, v3: data.relay1, v4: data.relay2 });
+          onStatus?.(Boolean(snapshot));
+          if (snapshot) onReading(snapshot);
+        } else onStatus?.(false);
+      } catch {
+        if (this.isPolling && generation === this.pollGeneration) onStatus?.(false);
+      } finally {
+        if (this.isPolling && generation === this.pollGeneration) this.pollTimer = setTimeout(tick, intervalMs);
       }
     };
-
-    tick();
-    this.pollTimer = setInterval(tick, intervalMs);
+    void tick();
   }
 
   public stopPolling(): void {
+    this.pollGeneration++;
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = null;

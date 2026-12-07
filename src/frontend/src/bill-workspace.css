@@ -1,0 +1,519 @@
+/* Appliance-first bill workspace. Shares the dashboard and settings palette. */
+.bill-page,
+.dark .bill-page {
+  --bill-ink: var(--foreground);
+  --bill-muted: var(--muted-foreground);
+  --bill-line: var(--border);
+  --bill-lime: var(--primary);
+  --bill-lime-deep: var(--primary);
+  background: var(--background);
+  color: var(--foreground);
+  min-height: 85vh;
+}
+.bill-page .bill-shell {
+  width: min(100% - 56px, 1180px);
+  padding: 30px 0 64px;
+}
+.bill-workspace-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 30px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  margin-bottom: 18px;
+}
+.bill-workspace-header h1 {
+  font: 500 clamp(28px, 3.3vw, 42px)/1.15 var(--font-display);
+  letter-spacing: -0.05em;
+  margin: 12px 0;
+}
+.bill-workspace-header p:last-child {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+  margin: 0;
+}
+.bill-page .bill-eyebrow {
+  font: 500 10px/1.5 var(--font-mono);
+  letter-spacing: 0.12em;
+  color: var(--muted-foreground);
+}
+.bill-workspace-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  padding: 11px 15px;
+  min-height: 42px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bill-workspace-header > button {
+  flex-shrink: 0;
+  background: var(--foreground);
+  color: var(--background);
+  border-color: transparent;
+}
+.bill-workspace-button:hover {
+  opacity: 0.8;
+}
+.bill-context-bar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 3px 18px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  flex-wrap: wrap;
+}
+.bill-context-bar > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bill-context-bar small {
+  font-size: 11px;
+}
+.bill-context-bar .bill-source-label {
+  margin-left: auto;
+  color: var(--foreground);
+}
+.bill-source-label i {
+  width: 6px;
+  height: 6px;
+  background: var(--primary);
+  border-radius: 50%;
+}
+.bill-view-tabs {
+  display: flex;
+  gap: 25px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+.bill-view-tabs button {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  padding: 12px 2px 14px;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  background: none;
+}
+.bill-view-tabs button[aria-current] {
+  color: var(--foreground);
+  border-bottom-color: var(--primary);
+}
+.bill-appliance-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 22px;
+  align-items: start;
+}
+.bill-page .bill-plan-section {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  min-width: 0;
+}
+.bill-page .bill-section-heading h2 {
+  font: 600 21px/1.3 var(--font-display);
+  letter-spacing: -0.035em;
+}
+.bill-page .bill-section-heading p:not(.bill-eyebrow) {
+  font-size: 12px;
+  margin-top: 6px;
+}
+.bill-page .bill-plan-heading {
+  margin-bottom: 18px;
+  gap: 12px;
+}
+.bill-page .bill-add-button {
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 9px 12px;
+  font-size: 11px;
+  background: var(--card);
+}
+.bill-page .bill-load-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 0;
+}
+.bill-appliance-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 21px;
+  min-width: 0;
+}
+.bill-appliance-top {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+}
+.bill-appliance-icon {
+  width: 45px;
+  height: 45px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--primary) 15%, var(--border));
+  border-radius: 12px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  flex-shrink: 0;
+}
+.bill-appliance-icon svg {
+  width: 21px;
+  height: 21px;
+}
+.bill-appliance-top h3 {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 0;
+}
+.bill-appliance-top p {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin: 4px 0 0;
+}
+.bill-appliance-price {
+  margin-left: auto;
+  display: grid;
+  gap: 2px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.bill-appliance-price strong {
+  font: 600 24px/1.2 var(--font-display);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.bill-appliance-price small {
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.bill-appliance-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.bill-appliance-facts dt {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  margin-bottom: 5px;
+}
+.bill-appliance-facts dd {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+.bill-appliance-action {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.bill-appliance-action p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.bill-appliance-action button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+  padding: 5px 0 5px 8px;
+  cursor: pointer;
+}
+.bill-appliance-action button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.bill-appliance-detail {
+  margin-top: 17px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.bill-appliance-detail p {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 12px 0;
+}
+.bill-appliance-detail strong {
+  display: block;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.bill-receipt {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px;
+}
+.bill-receipt h2 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.bill-receipt-total {
+  display: block;
+  font: 500 38px/1.15 var(--font-display);
+  letter-spacing: -0.055em;
+  font-variant-numeric: tabular-nums;
+}
+.bill-receipt-caption {
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+  margin: 10px 0 18px;
+}
+.bill-receipt dl {
+  margin: 22px 0;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.bill-receipt dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  font-size: 12px;
+}
+.bill-receipt dt {
+  color: var(--muted-foreground);
+}
+.bill-receipt dd {
+  margin: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.bill-budget-status {
+  padding: 15px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+  border-radius: 10px;
+}
+.bill-budget-status span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+.bill-budget-status b {
+  font-weight: 600;
+}
+.bill-budget-status progress {
+  width: 100%;
+  height: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 0;
+  margin: 14px 0 5px;
+  accent-color: var(--primary);
+}
+.bill-budget-status progress::-webkit-progress-bar {
+  background: var(--border);
+}
+.bill-budget-status progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.bill-budget-status p {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin: 3px 0;
+}
+.bill-receipt-next {
+  display: flex;
+  gap: 10px;
+  margin: 22px 0;
+}
+.bill-receipt-next svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--muted-foreground);
+}
+.bill-receipt-next p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.bill-receipt-next strong {
+  display: block;
+  font-weight: 600;
+}
+.bill-receipt-next span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted-foreground);
+}
+.bill-receipt > button {
+  width: 100%;
+  font-size: 11px;
+}
+.bill-receipt > p:last-child {
+  margin-bottom: 0;
+}
+.bill-workspace-note {
+  display: flex;
+  gap: 8px;
+  grid-column: 1/-1;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin: 0;
+  line-height: 1.7;
+}
+.bill-workspace-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.bill-page .bill-disclosure,
+.dark .bill-page .bill-disclosure {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: none;
+  margin-top: 14px;
+}
+.bill-page .bill-ai-plan::before,
+.bill-page .bill-ai-plan::after {
+  display: none;
+}
+.bill-page .bill-ai-head h2 {
+  font: 600 24px/1.3 var(--font-display);
+  letter-spacing: -0.035em;
+}
+.bill-page .bill-ai-generate,
+.bill-page .bill-primary-button {
+  background: var(--foreground);
+  color: var(--background);
+  border-radius: 8px;
+}
+.bill-page .bill-ai-mark,
+.bill-page .bill-target-icon,
+.bill-page .bill-ai-empty > div {
+  background: var(--muted);
+  color: var(--primary);
+}
+.bill-page .bill-assumptions {
+  background: var(--muted);
+}
+.bill-page .bill-drawer {
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+.bill-page .bill-drawer h2 {
+  font-family: var(--font-display);
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+.bill-page .bill-drawer input,
+.bill-page .bill-drawer select {
+  color: var(--foreground);
+}
+@media (max-width: 1000px) {
+  .bill-appliance-layout {
+    grid-template-columns: minmax(0, 1fr) 290px;
+    gap: 16px;
+  }
+  .bill-appliance-card {
+    padding: 17px;
+  }
+  .bill-appliance-top {
+    flex-wrap: wrap;
+  }
+  .bill-appliance-price {
+    width: 100%;
+    text-align: left;
+    margin: 3px 0 0 58px;
+  }
+  .bill-workspace-header {
+    padding: 24px;
+  }
+}
+@media (max-width: 760px) {
+  .bill-page .bill-shell {
+    width: calc(100% - 32px);
+    padding-top: 20px;
+  }
+  .bill-workspace-header {
+    display: grid;
+    gap: 18px;
+    padding: 22px;
+  }
+  .bill-workspace-header > button {
+    justify-self: start;
+  }
+  .bill-context-bar {
+    gap: 10px 20px;
+    padding-bottom: 12px;
+  }
+  .bill-context-bar .bill-source-label {
+    margin-left: 0;
+  }
+  .bill-view-tabs {
+    gap: 20px;
+  }
+  .bill-view-tabs button {
+    font-size: 12px;
+  }
+  .bill-appliance-layout {
+    grid-template-columns: 1fr;
+  }
+  .bill-receipt {
+    grid-row: auto;
+  }
+  .bill-appliance-price {
+    width: auto;
+    text-align: right;
+    margin: 0 0 0 auto;
+  }
+  .bill-page .bill-plan-heading {
+    align-items: start;
+  }
+  .bill-page .bill-section-heading h2 {
+    font-size: 19px;
+  }
+}
+@media (max-width: 440px) {
+  .bill-appliance-top > div {
+    flex: 1;
+    min-width: 150px;
+  }
+  .bill-appliance-price {
+    width: 100%;
+    text-align: left;
+    margin: 6px 0 0 58px;
+  }
+  .bill-page .bill-plan-heading {
+    flex-wrap: wrap;
+  }
+  .bill-appliance-facts {
+    gap: 6px;
+  }
+  .bill-appliance-facts dt {
+    font-size: 9px;
+  }
+  .bill-appliance-facts dd {
+    font-size: 12px;
+  }
+}

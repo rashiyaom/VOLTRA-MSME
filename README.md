@@ -320,6 +320,16 @@ npm --prefix src/frontend ci
 cp .env.example src/backend/.env
 ```
 
+### Local account and seeded household
+
+Set `AUTH_STORAGE=sqlite` in `src/backend/.env` to keep accounts on this computer without MongoDB. The database is `src/backend/.local/accounts.sqlite3` (ignored by Git); passwords are bcrypt hashes. `npm run dev` uses `.venv` automatically when available.
+
+The local `rashiyaom@gmail.com` account has three example devices: refrigerator, bedroom AC, and LED lighting. The seed covers November 1–December 6, 2026, with five-minute simulated intervals, a December billing cycle and the user-provided Gujarat rate of ₹9/kWh. At 8.76 kWh/day, November's 30-day energy charge is ₹2,365.20 and December's 31-day estimate is ₹2,444.04. Fixed charges, duties and taxes are excluded until entered in **Bill plan → Edit plan**.
+
+The account's seed definition lives in SQLite; browser usage history and plan edits are scoped to the signed-in account and retained locally. Example history stays separate from hardware data. The default ESP32/Blynk firmware exposes two CT channels (V0/V2), voltage V1 and relays V3/V4; lighting is a manual estimate in hardware mode. Existing browser Blynk credentials remain intact; **Settings → Devices → Blynk Cloud** supports saving replacement tokens and regional servers.
+
+To seed another local installation, set `VOLTRA_SEED_PASSWORD` in the process environment and run `.venv/bin/python src/backend/seed_user.py`. The command preserves an existing account's password and seed. `VOLTRA_SEED_DATE=2026-12-07` reproduces these dates. Local data is not uploaded to the public deployment.
+
 ### 2. Start Full-Stack Development Servers
 ```bash
 # Starts FastAPI (:8000) and Vite React (:3000) simultaneously
